@@ -369,6 +369,11 @@ export default function App() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, [currentTab]);
 
+  // Scroll to top smoothly whenever the main tab or sub-tabs/sub-pages change
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [currentTab, profileSub, bookingSubTab]);
+
   // Scroll reveal animation observer using IntersectionObserver
   useEffect(() => {
     const timer = setTimeout(() => {
