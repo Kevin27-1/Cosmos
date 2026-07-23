@@ -712,7 +712,7 @@ app.get('/api/admin/services/passes', authenticateAdmin, async (req, res) => {
 // POST /api/admin/login
 app.post('/api/admin/login', (req, res) => {
   const { email, password } = req.body;
-  const adminEmail = process.env.ADMIN_EMAIL || 'admin@goldenarm.com';
+  const adminEmail = process.env.ADMIN_EMAIL || 'admin@cosmos.com';
   const adminPassword = process.env.ADMIN_PASSWORD || 'admin123';
 
   if (email === adminEmail && password === adminPassword) {

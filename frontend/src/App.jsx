@@ -369,6 +369,37 @@ export default function App() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, [currentTab]);
 
+  // Scroll reveal animation observer using IntersectionObserver
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const observerOptions = {
+        root: null,
+        rootMargin: '0px',
+        threshold: 0.05,
+      };
+
+      const handleIntersection = (entries, observer) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      };
+
+      const observer = new IntersectionObserver(handleIntersection, observerOptions);
+      const revealElements = document.querySelectorAll('.scroll-reveal');
+      revealElements.forEach((el) => observer.observe(el));
+
+      return () => {
+        revealElements.forEach((el) => observer.unobserve(el));
+        observer.disconnect();
+      };
+    }, 100);
+
+    return () => clearTimeout(timer);
+  }, [currentTab]);
+
   // Handle keyboard events in Lightbox modal
   useEffect(() => {
     if (!lightboxOpen) return;
@@ -1142,7 +1173,7 @@ export default function App() {
               <div className="relative z-10 max-w-6xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-12">
                 
                 {/* Hero Left Content */}
-                <div className="flex-1 text-center lg:text-left flex flex-col items-center lg:items-start">
+                <div className="flex-1 text-center lg:text-left flex flex-col items-center lg:items-start scroll-reveal">
                   
                   {/* Social Proof & Rating Badge */}
                   <div className="inline-flex items-center gap-2.5 bg-[#1E232C] border border-white/15 px-4 py-1.5 rounded-full mb-6 text-xs font-semibold shadow-lg">
@@ -1212,7 +1243,7 @@ export default function App() {
                 </div>
 
                 {/* Hero Right Visual Card */}
-                <div className="w-full lg:w-[440px] bg-[#1E232C] border border-white/15 rounded-3xl p-6 shadow-2xl relative overflow-hidden">
+                <div className="w-full lg:w-[440px] bg-[#1E232C] border border-white/15 rounded-3xl p-6 shadow-2xl relative overflow-hidden scroll-reveal" style={{ transitionDelay: '150ms' }}>
                   <div className="relative h-64 rounded-2xl overflow-hidden mb-5">
                     <img 
                       src="/turf_hero.jpg" 
@@ -1264,7 +1295,7 @@ export default function App() {
 
             {/* C. NEW BENTO-GRID FACILITIES SECTION */}
             <section className="facilities-anchor w-full py-16 px-6 md:px-16 max-w-7xl mx-auto">
-              <div className="text-center max-w-2xl mx-auto mb-12">
+              <div className="text-center max-w-2xl mx-auto mb-12 scroll-reveal">
                 <span className="text-xs font-bold uppercase tracking-widest text-[#FF7A29] bg-[#FF7A29]/10 px-3.5 py-1 rounded-full border border-[#FF7A29]/20 inline-block mb-3">
                   Multi-Sport Destination
                 </span>
@@ -1280,7 +1311,7 @@ export default function App() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 
                 {/* 1. Football Turf (Featured Large Card) */}
-                <div className="md:col-span-2 bg-[#14181F] text-white rounded-3xl p-8 relative overflow-hidden cosmos-shadow-dark flex flex-col justify-between min-h-[340px] group hover:border hover:border-[#FF7A29]/50 transition-all">
+                <div className="md:col-span-2 bg-[#14181F] text-white rounded-3xl p-8 relative overflow-hidden cosmos-shadow-dark flex flex-col justify-between min-h-[340px] group hover:border hover:border-[#FF7A29]/50 transition-all scroll-reveal">
                   <div className="absolute inset-0 opacity-40 pointer-events-none overflow-hidden">
                     <img src="/turf_hero.jpg" alt="Football Turf Pitch" className="w-full h-full object-cover group-hover:scale-105 transition duration-700" />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#14181F] via-[#14181F]/70 to-transparent"></div>
@@ -1310,7 +1341,7 @@ export default function App() {
                 </div>
 
                 {/* 2. Badminton Courts Card */}
-                <div className="bg-white rounded-3xl overflow-hidden border border-neutral-200 cosmos-shadow flex flex-col justify-between hover:shadow-xl transition-all group">
+                <div className="bg-white rounded-3xl overflow-hidden border border-neutral-200 cosmos-shadow flex flex-col justify-between hover:shadow-xl transition-all group scroll-reveal" style={{ transitionDelay: '100ms' }}>
                   <div className="relative h-44 overflow-hidden">
                     <img src="/images/badminton_court_real.png" alt="Badminton Arena" className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>
@@ -1337,7 +1368,7 @@ export default function App() {
                 </div>
 
                 {/* 3. Fitness Gym Card */}
-                <div className="bg-white rounded-3xl overflow-hidden border border-neutral-200 cosmos-shadow flex flex-col justify-between hover:shadow-xl transition-all group">
+                <div className="bg-white rounded-3xl overflow-hidden border border-neutral-200 cosmos-shadow flex flex-col justify-between hover:shadow-xl transition-all group scroll-reveal" style={{ transitionDelay: '200ms' }}>
                   <div className="relative h-44 overflow-hidden">
                     <img src="/images/fitness_gym_real.jpg" alt="Cosmos Fitness Gym" className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>
@@ -1364,7 +1395,7 @@ export default function App() {
                 </div>
 
                 {/* 4. Favrolls Cafe Card */}
-                <div className="md:col-span-2 bg-[#1E232C] text-white rounded-3xl p-6 md:p-8 border border-white/10 cosmos-shadow-dark flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden group">
+                <div className="md:col-span-2 bg-[#1E232C] text-white rounded-3xl p-6 md:p-8 border border-white/10 cosmos-shadow-dark flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden group scroll-reveal" style={{ transitionDelay: '300ms' }}>
                   <div className="w-full md:w-1/2 h-48 md:h-full rounded-2xl overflow-hidden relative flex-shrink-0">
                     <img src="/images/favrolls_cafe_real.jpg" alt="Favrolls Cafe" className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent"></div>
@@ -1393,7 +1424,7 @@ export default function App() {
             {/* D. WHY CHOOSE COSMOS SPORTS CITY (Moved Below Facilities Grid) */}
             <section className="w-full bg-[#14181F] text-white py-16 px-6 md:px-16 border-t border-white/10">
               <div className="max-w-7xl mx-auto">
-                <div className="text-center max-w-xl mx-auto mb-12">
+                <div className="text-center max-w-xl mx-auto mb-12 scroll-reveal">
                   <span className="text-xs font-bold uppercase tracking-widest text-[#2FD9C4] bg-[#2FD9C4]/10 px-3 py-1 rounded-full border border-[#2FD9C4]/20">
                     The Multi-Sport Advantage
                   </span>
@@ -1411,7 +1442,7 @@ export default function App() {
                   ].map((item, idx) => {
                     const IconComp = item.icon;
                     return (
-                      <div key={idx} className="bg-[#1E232C] border border-white/10 rounded-2xl p-6 hover:border-white/30 transition">
+                      <div key={idx} className="bg-[#1E232C] border border-white/10 rounded-2xl p-6 hover:border-white/30 transition scroll-reveal" style={{ transitionDelay: `${idx * 100}ms` }}>
                         <IconComp className={`w-8 h-8 ${item.color} mb-4`} />
                         <h4 className="text-lg font-bold text-white uppercase tracking-tight mb-2">{item.title}</h4>
                         <p className="text-neutral-400 text-xs leading-relaxed">{item.desc}</p>
@@ -1424,7 +1455,7 @@ export default function App() {
 
             {/* E. MEMBERSHIP PROGRAMS TEASER SECTION */}
             <section className="w-full py-16 px-6 md:px-16 max-w-7xl mx-auto">
-              <div className="bg-gradient-to-br from-[#14181F] to-[#1E232C] text-white rounded-3xl p-8 md:p-12 shadow-2xl relative overflow-hidden border border-white/15">
+              <div className="bg-gradient-to-br from-[#14181F] to-[#1E232C] text-white rounded-3xl p-8 md:p-12 shadow-2xl relative overflow-hidden border border-white/15 scroll-reveal">
                 <div className="absolute -right-16 -bottom-16 w-80 h-80 bg-[#FF7A29]/10 rounded-full blur-3xl pointer-events-none"></div>
                 <div className="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-8">
                   <div className="max-w-2xl">
@@ -1459,7 +1490,7 @@ export default function App() {
             {/* F. CORPORATE & TEAM BUILDING EVENTS SECTION */}
             <section className="w-full py-12 px-6 md:px-16 max-w-7xl mx-auto border-t border-neutral-200">
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
-                <div>
+                <div className="scroll-reveal">
                   <span className="text-xs font-bold uppercase tracking-widest text-[#14181F] bg-[#14181F]/5 px-3 py-1 rounded-full border border-neutral-300 inline-block mb-3">
                     Corporate Sports Days
                   </span>
@@ -1476,7 +1507,7 @@ export default function App() {
                     <Users className="w-4 h-4 text-[#2FD9C4]" /> Inquire for Corporate Events
                   </button>
                 </div>
-                <div className="bg-[#1E232C] text-white p-6 rounded-3xl border border-white/10 cosmos-shadow">
+                <div className="bg-[#1E232C] text-white p-6 rounded-3xl border border-white/10 cosmos-shadow scroll-reveal" style={{ transitionDelay: '150ms' }}>
                   <h4 className="text-sm font-bold uppercase tracking-wider text-[#FF7A29] mb-4">Event Package Highlights</h4>
                   <ul className="space-y-3 text-xs text-neutral-300">
                     <li className="flex items-start gap-2">
@@ -1499,7 +1530,7 @@ export default function App() {
             {/* G. PHOTO GALLERY SECTION */}
             <section className="gallery-anchor w-full py-16 bg-[#14181F] text-white px-6 md:px-16 border-t border-white/10 overflow-hidden">
               <div className="max-w-7xl mx-auto">
-                <div className="text-center max-w-xl mx-auto mb-6">
+                <div className="text-center max-w-xl mx-auto mb-6 scroll-reveal">
                   <span className="text-xs font-bold uppercase tracking-widest text-[#FF7A29]">Interactive 3D Tour</span>
                   <h2 className="text-3xl sm:text-4xl font-black uppercase tracking-tight text-white mt-1">Facility Gallery</h2>
                   <p className="text-xs text-neutral-400 font-medium mt-2">
@@ -1507,7 +1538,7 @@ export default function App() {
                   </p>
                 </div>
 
-                <div style={{ height: '520px', position: 'relative' }} className="w-full">
+                <div style={{ height: '520px', position: 'relative', transitionDelay: '100ms' }} className="w-full scroll-reveal">
                   <CircularGallery
                     bend={0}
                     textColor="#2FD9C4"
@@ -1530,7 +1561,7 @@ export default function App() {
             {/* H. REVIEWS & TESTIMONIALS SECTION */}
             {reviewsData && reviewsData.reviews && Array.isArray(reviewsData.reviews) && reviewsData.reviews.length > 0 && (
               <section className="w-full py-16 px-6 md:px-16 bg-white border-t border-neutral-200 text-[#14181F]">
-                <div className="max-w-7xl mx-auto text-center">
+                <div className="max-w-7xl mx-auto text-center scroll-reveal">
                   <div className="flex flex-col sm:flex-row justify-between items-center mb-10 gap-4">
                     <div className="text-left">
                       <span className="text-xs font-bold text-neutral-500 uppercase tracking-widest block mb-1">
@@ -1590,7 +1621,7 @@ export default function App() {
             {/* I. LOCATION & CONTACT DETAILS */}
             <section className="w-full py-16 px-6 md:px-16 bg-[#14181F] text-white border-t border-white/10">
               <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-                <div>
+                <div className="scroll-reveal">
                   <span className="text-xs font-bold text-[#FF7A29] uppercase tracking-widest block mb-2">Venue Location</span>
                   <h2 className="text-3xl font-extrabold uppercase tracking-tight text-white mb-4">Visit Cosmos Sports City</h2>
                   <p className="text-neutral-400 text-xs md:text-sm leading-relaxed mb-6">
@@ -1613,7 +1644,7 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="h-[280px] rounded-3xl overflow-hidden border border-white/15 shadow-2xl">
+                <div className="h-[280px] rounded-3xl overflow-hidden border border-white/15 shadow-2xl scroll-reveal" style={{ transitionDelay: '150ms' }}>
                   <iframe
                     title="Cosmos Sports City Location Map"
                     width="100%"
