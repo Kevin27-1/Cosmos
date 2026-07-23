@@ -737,7 +737,7 @@ export default function App() {
 
             const verifyData = await verifyRes.json();
             if (!verifyRes.ok) {
-              throw new Error(verifyData.error || 'Payment verification failed.');
+              throw new Error(verifyData.details || verifyData.error || 'Payment verification failed.');
             }
 
             // 5. Update state
