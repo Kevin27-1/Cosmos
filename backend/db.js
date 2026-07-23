@@ -914,6 +914,26 @@ export const query = async (text, params = []) => {
         return { rows };
       }
 
+      // 11k-stats. SELECT bookings JOIN slots FOR STATS
+      if (trimmedText.includes('FROM bookings b') && trimmedText.includes('JOIN slots s') && trimmedText.includes("booking_status != 'pending'")) {
+        const snap = await firestoreDb.collection('bookings').get();
+        const rows = snap.docs
+          .map(doc => {
+            const data = doc.data();
+            return {
+              total_amount: data.total_amount,
+              advance_paid_amount: data.advance_paid_amount,
+              balance_amount: data.balance_amount,
+              booking_status: data.booking_status,
+              balance_payment_status: data.balance_payment_status || 'pending',
+              device_type: data.device_type || 'mobile',
+              date: data.slot?.date
+            };
+          })
+          .filter(r => r.booking_status !== 'pending');
+        return { rows };
+      }
+
       // 11l. UPDATE bookings SET balance_payment_status = $1 WHERE id = $2
       if (trimmedText.startsWith('UPDATE bookings SET balance_payment_status =') || trimmedText.startsWith('UPDATE bookings SET balance_payment_status=')) {
         await firestoreDb.collection('bookings').doc(params[1]).update({
