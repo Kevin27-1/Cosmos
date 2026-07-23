@@ -197,6 +197,56 @@ export default function App() {
   const [settingsWA, setSettingsWA] = useState(true);
   const [settingsLang, setSettingsLang] = useState('english');
 
+  // Unified function to update & sync user settings
+  const updateUserSettings = async (updates) => {
+    const newSMS = updates.settings_sms !== undefined ? updates.settings_sms : settingsSMS;
+    const newWA = updates.settings_wa !== undefined ? updates.settings_wa : settingsWA;
+    const newLang = updates.settings_lang !== undefined ? updates.settings_lang : settingsLang;
+
+    if (updates.settings_sms !== undefined) {
+      setSettingsSMS(newSMS);
+      localStorage.setItem('settings_sms', newSMS);
+    }
+    if (updates.settings_wa !== undefined) {
+      setSettingsWA(newWA);
+      localStorage.setItem('settings_wa', newWA);
+    }
+    if (updates.settings_lang !== undefined) {
+      setSettingsLang(newLang);
+      localStorage.setItem('settings_lang', newLang);
+    }
+
+    const token = localStorage.getItem('jwt_token');
+    if (token && user) {
+      try {
+        const res = await fetch('/api/users/settings', {
+          method: 'PUT',
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            settings_sms: newSMS,
+            settings_wa: newWA,
+            settings_lang: newLang
+          })
+        });
+        if (res.ok) {
+          const updatedUser = { 
+            ...user, 
+            settings_sms: newSMS ? 1 : 0, 
+            settings_wa: newWA ? 1 : 0, 
+            settings_lang: newLang 
+          };
+          setUser(updatedUser);
+          localStorage.setItem('user_profile', JSON.stringify(updatedUser));
+        }
+      } catch (err) {
+        console.error('Failed to sync settings to server:', err);
+      }
+    }
+  };
+
   // FAQ Accordion open states
   const [openFaqIdx, setOpenFaqIdx] = useState(null);
 
@@ -256,6 +306,17 @@ export default function App() {
             phone: parsedUser.phone
           });
 
+          // Load settings from user profile
+          if (parsedUser.settings_sms !== undefined) {
+            setSettingsSMS(parsedUser.settings_sms === 1 || parsedUser.settings_sms === true);
+          }
+          if (parsedUser.settings_wa !== undefined) {
+            setSettingsWA(parsedUser.settings_wa === 1 || parsedUser.settings_wa === true);
+          }
+          if (parsedUser.settings_lang !== undefined) {
+            setSettingsLang(parsedUser.settings_lang);
+          }
+
           // Load user bookings from server
           await fetchBookings();
         } catch (err) {
@@ -265,6 +326,15 @@ export default function App() {
       } else {
         setMyBookings([]);
         setProfile({ name: 'Guest Player', email: '', phone: '' });
+
+        // Load guest settings from localStorage
+        const guestSMS = localStorage.getItem('settings_sms');
+        const guestWA = localStorage.getItem('settings_wa');
+        const guestLang = localStorage.getItem('settings_lang');
+
+        if (guestSMS !== null) setSettingsSMS(guestSMS === 'true');
+        if (guestWA !== null) setSettingsWA(guestWA === 'true');
+        if (guestLang !== null) setSettingsLang(guestLang);
       }
       setAuthLoading(false);
     };
@@ -851,6 +921,19 @@ export default function App() {
           phone: data.user.phone
         });
 
+        // Load user settings
+        if (data.user) {
+          if (data.user.settings_sms !== undefined) {
+            setSettingsSMS(data.user.settings_sms === 1 || data.user.settings_sms === true);
+          }
+          if (data.user.settings_wa !== undefined) {
+            setSettingsWA(data.user.settings_wa === 1 || data.user.settings_wa === true);
+          }
+          if (data.user.settings_lang !== undefined) {
+            setSettingsLang(data.user.settings_lang);
+          }
+        }
+
         // Load bookings from server
         const bookingsRes = await fetch('/api/bookings', {
           headers: { 'Authorization': `Bearer ${data.token}` }
@@ -905,6 +988,20 @@ export default function App() {
         email: '',
         phone: data.user.phone
       });
+
+      // Load user settings
+      if (data.user) {
+        if (data.user.settings_sms !== undefined) {
+          setSettingsSMS(data.user.settings_sms === 1 || data.user.settings_sms === true);
+        }
+        if (data.user.settings_wa !== undefined) {
+          setSettingsWA(data.user.settings_wa === 1 || data.user.settings_wa === true);
+        }
+        if (data.user.settings_lang !== undefined) {
+          setSettingsLang(data.user.settings_lang);
+        }
+      }
+
       setMyBookings([]); // New user has no bookings
 
       setProfileSub(null);
@@ -928,6 +1025,15 @@ export default function App() {
     setPhoneNumber('');
     setOtpCode('');
     setConfirmationResult(null);
+
+    // Reset settings to guest cached settings or defaults
+    const guestSMS = localStorage.getItem('settings_sms');
+    const guestWA = localStorage.getItem('settings_wa');
+    const guestLang = localStorage.getItem('settings_lang');
+
+    setSettingsSMS(guestSMS !== null ? guestSMS === 'true' : true);
+    setSettingsWA(guestWA !== null ? guestWA === 'true' : true);
+    setSettingsLang(guestLang !== null ? guestLang : 'english');
   };
 
   // Dynamic Stats Calculations
@@ -3193,7 +3299,7 @@ export default function App() {
                       <input 
                         type="checkbox" 
                         checked={settingsSMS} 
-                        onChange={() => setSettingsSMS(!settingsSMS)}
+                        onChange={() => updateUserSettings({ settings_sms: !settingsSMS })}
                         className="w-4 h-4 accent-[#FF7A29] cursor-pointer"
                       />
                     </div>
@@ -3205,7 +3311,7 @@ export default function App() {
                       <input 
                         type="checkbox" 
                         checked={settingsWA} 
-                        onChange={() => setSettingsWA(!settingsWA)}
+                        onChange={() => updateUserSettings({ settings_wa: !settingsWA })}
                         className="w-4 h-4 accent-[#FF7A29] cursor-pointer"
                       />
                     </div>
@@ -3218,7 +3324,7 @@ export default function App() {
                   </label>
                   <select
                     value={settingsLang}
-                    onChange={(e) => setSettingsLang(e.target.value)}
+                    onChange={(e) => updateUserSettings({ settings_lang: e.target.value })}
                     className="w-full bg-[#14181F] border border-white/15 rounded-xl p-3.5 text-xs text-white focus:outline-none focus:border-[#2FD9C4]"
                   >
                     <option value="english">English</option>

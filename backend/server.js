@@ -99,7 +99,7 @@ app.post('/api/auth/verify-otp', async (req, res) => {
   pendingOtps.delete(phone); // Consume OTP
 
   try {
-    const userCheck = await query('SELECT id, name, phone, created_at FROM users WHERE phone = $1', [phone]);
+    const userCheck = await query('SELECT id, name, phone, created_at, settings_sms, settings_wa, settings_lang FROM users WHERE phone = $1', [phone]);
     
     if (userCheck.rows.length === 0) {
       // First-time user needs name registration
@@ -133,11 +133,11 @@ app.post('/api/auth/register', async (req, res) => {
     const createdAt = new Date().toISOString();
     
     await query(
-      'INSERT INTO users (id, name, phone, created_at) VALUES ($1, $2, $3, $4)',
-      [userId, name, phone, createdAt]
+      'INSERT INTO users (id, name, phone, created_at, settings_sms, settings_wa, settings_lang) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+      [userId, name, phone, createdAt, 1, 1, 'english']
     );
 
-    const user = { id: userId, name, phone, created_at: createdAt };
+    const user = { id: userId, name, phone, created_at: createdAt, settings_sms: 1, settings_wa: 1, settings_lang: 'english' };
     const token = jwt.sign({ id: userId, name, phone }, JWT_SECRET, { expiresIn: '7d' });
 
     res.status(201).json({ success: true, user, token });
@@ -165,7 +165,7 @@ app.post('/api/auth/firebase-login', async (req, res) => {
     const phone = phoneWithCode.replace(/^\+91/, '').replace(/\D/g, '');
 
     // Check if user already exists in local SQLite db
-    const userCheck = await query('SELECT id, name, phone, created_at FROM users WHERE phone = $1', [phone]);
+    const userCheck = await query('SELECT id, name, phone, created_at, settings_sms, settings_wa, settings_lang FROM users WHERE phone = $1', [phone]);
 
     if (userCheck.rows.length === 0) {
       // First-time user needs name registration, return temporary register flag
@@ -179,6 +179,28 @@ app.post('/api/auth/firebase-login', async (req, res) => {
   } catch (err) {
     console.error('Firebase token verification failed:', err);
     res.status(401).json({ error: 'Unauthorized: Invalid Firebase credentials' });
+  }
+});
+
+// PUT /api/users/settings (Update user preferences/settings)
+app.put('/api/users/settings', authenticateUser, async (req, res) => {
+  const { settings_sms, settings_wa, settings_lang } = req.body;
+  const userId = req.user.id;
+
+  try {
+    await query(
+      'UPDATE users SET settings_sms = $1, settings_wa = $2, settings_lang = $3 WHERE id = $4',
+      [
+        settings_sms ? 1 : 0,
+        settings_wa ? 1 : 0,
+        settings_lang || 'english',
+        userId
+      ]
+    );
+    res.json({ success: true, message: 'User settings updated successfully' });
+  } catch (err) {
+    console.error('Failed to update user settings:', err);
+    res.status(500).json({ error: 'Failed to update user settings' });
   }
 });
 

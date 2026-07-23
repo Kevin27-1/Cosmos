@@ -121,6 +121,34 @@ if (!isPostgres && !isFirestore) {
               return;
             }
           }
+          
+          // Migrate settings columns for users table in SQLite if missing
+          sqliteDb.all("PRAGMA table_info(users)", [], (err2, userCols) => {
+            if (!err2 && userCols && userCols.length > 0) {
+              const hasSms = userCols.some(col => col.name === 'settings_sms');
+              const hasWa = userCols.some(col => col.name === 'settings_wa');
+              const hasLang = userCols.some(col => col.name === 'settings_lang');
+              
+              sqliteDb.serialize(() => {
+                if (!hasSms) {
+                  sqliteDb.run("ALTER TABLE users ADD COLUMN settings_sms INTEGER DEFAULT 1", (alterErr) => {
+                    if (alterErr) console.error("Failed to migrate users settings_sms:", alterErr.message);
+                  });
+                }
+                if (!hasWa) {
+                  sqliteDb.run("ALTER TABLE users ADD COLUMN settings_wa INTEGER DEFAULT 1", (alterErr) => {
+                    if (alterErr) console.error("Failed to migrate users settings_wa:", alterErr.message);
+                  });
+                }
+                if (!hasLang) {
+                  sqliteDb.run("ALTER TABLE users ADD COLUMN settings_lang TEXT DEFAULT 'english'", (alterErr) => {
+                    if (alterErr) console.error("Failed to migrate users settings_lang:", alterErr.message);
+                  });
+                }
+              });
+            }
+          });
+
           initializeSqliteTables();
         });
       }
@@ -168,6 +196,33 @@ async function checkAndMigratePostgres() {
       await pgPool.query("ALTER TABLE admin_settings ADD COLUMN price_per_slot_day REAL DEFAULT 1200");
       await pgPool.query("ALTER TABLE admin_settings ADD COLUMN price_per_slot_night REAL DEFAULT 1500");
     }
+
+    // Migration check for settings columns in Postgres users
+    const settingsCheck = await pgPool.query(`
+      SELECT column_name 
+      FROM information_schema.columns 
+      WHERE table_name = 'users' AND column_name = 'settings_sms'
+    `);
+    if (settingsCheck.rows.length === 0) {
+      console.log("Migration: Adding settings columns to users table in Postgres...");
+      await pgPool.query("ALTER TABLE users ADD COLUMN settings_sms INTEGER DEFAULT 1");
+      await pgPool.query("ALTER TABLE users ADD COLUMN settings_wa INTEGER DEFAULT 1");
+      await pgPool.query("ALTER TABLE users ADD COLUMN settings_lang TEXT DEFAULT 'english'");
+    }
+
+    // Migration check for cancellation/refund columns in Postgres bookings
+    const cancellationCheck = await pgPool.query(`
+      SELECT column_name 
+      FROM information_schema.columns 
+      WHERE table_name = 'bookings' AND column_name = 'cancellation_deadline'
+    `);
+    if (cancellationCheck.rows.length === 0) {
+      console.log("Migration: Adding cancellation and refund columns to bookings table in Postgres...");
+      await pgPool.query("ALTER TABLE bookings ADD COLUMN cancellation_deadline TEXT");
+      await pgPool.query("ALTER TABLE bookings ADD COLUMN cancelled_at TEXT");
+      await pgPool.query("ALTER TABLE bookings ADD COLUMN refund_amount REAL");
+      await pgPool.query("ALTER TABLE bookings ADD COLUMN refund_status TEXT");
+    }
   } catch (err) {
     console.warn("Postgres migration check failed, skipping drops:", err.message);
   }
@@ -193,7 +248,10 @@ function initializeSqliteTables() {
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       phone TEXT UNIQUE NOT NULL,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      settings_sms INTEGER DEFAULT 1,
+      settings_wa INTEGER DEFAULT 1,
+      settings_lang TEXT DEFAULT 'english'
     );
 
     CREATE TABLE IF NOT EXISTS bookings (
@@ -299,7 +357,10 @@ async function initializePostgresTables() {
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       phone TEXT UNIQUE NOT NULL,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      settings_sms INTEGER DEFAULT 1,
+      settings_wa INTEGER DEFAULT 1,
+      settings_lang TEXT DEFAULT 'english'
     );
 
     CREATE TABLE IF NOT EXISTS bookings (
@@ -395,12 +456,26 @@ export const query = async (text, params = []) => {
         return { rows };
       }
       
-      // 2. INSERT INTO users (id, name, phone, created_at)
+      // 2. INSERT INTO users (id, name, phone, created_at, settings_sms, settings_wa, settings_lang)
       if (trimmedText.startsWith('INSERT INTO users')) {
         await firestoreDb.collection('users').doc(params[0]).set({
           name: params[1],
           phone: params[2],
-          created_at: params[3]
+          created_at: params[3],
+          settings_sms: params[4] !== undefined ? params[4] : 1,
+          settings_wa: params[5] !== undefined ? params[5] : 1,
+          settings_lang: params[6] !== undefined ? params[6] : 'english'
+        });
+        return { rows: [] };
+      }
+
+      // UPDATE users SET settings_sms = $1, settings_wa = $2, settings_lang = $3 WHERE id = $4
+      if (trimmedText.startsWith('UPDATE users SET')) {
+        const userId = params[3];
+        await firestoreDb.collection('users').doc(userId).update({
+          settings_sms: params[0],
+          settings_wa: params[1],
+          settings_lang: params[2]
         });
         return { rows: [] };
       }

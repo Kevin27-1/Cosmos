@@ -109,7 +109,10 @@ async function startMigration() {
     await runBatch(users, 15, u => writeFirestoreDocument(token, 'users', u.id, {
       name: u.name,
       phone: u.phone,
-      created_at: u.created_at
+      created_at: u.created_at,
+      settings_sms: u.settings_sms !== undefined ? u.settings_sms : 1,
+      settings_wa: u.settings_wa !== undefined ? u.settings_wa : 1,
+      settings_lang: u.settings_lang !== undefined ? u.settings_lang : 'english'
     }));
 
     // 2. Slots
