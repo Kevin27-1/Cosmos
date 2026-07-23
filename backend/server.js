@@ -209,10 +209,21 @@ app.get('/api/slots', async (req, res) => {
     // Check and revert any expired holds before showing slots to user
     await revertExpiredHolds();
 
-    const slotsRes = await query(
+    let slotsRes = await query(
       'SELECT id, date, start_time, end_time, status, price, held_until, held_by_user_id FROM slots WHERE date = $1 ORDER BY start_time',
       [date]
     );
+
+    // Self-healing: If no slots exist for this date, trigger auto-seeding
+    if (!slotsRes.rows || slotsRes.rows.length === 0) {
+      console.log(`[Auto-Seed] No slots found for date: ${date}. Seeding slots...`);
+      await seedSlots();
+      slotsRes = await query(
+        'SELECT id, date, start_time, end_time, status, price, held_until, held_by_user_id FROM slots WHERE date = $1 ORDER BY start_time',
+        [date]
+      );
+    }
+
     res.json(slotsRes.rows);
   } catch (err) {
     console.error('Error fetching slots:', err);
