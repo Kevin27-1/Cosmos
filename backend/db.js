@@ -14,10 +14,29 @@ let pgPool = null;
 let sqliteDb = null;
 let firestoreDb = null;
 let dbInitError = null;
-const isSaJsonDefined = !!process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+const serviceAccountPath = path.join(__dirname, 'firebase-service-account.json');
+const serviceAccountPathWin = path.join(__dirname, 'firebase-service-account.json.json');
+let serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+
+if (!serviceAccountJson) {
+  if (fs.existsSync(serviceAccountPath)) {
+    try {
+      serviceAccountJson = fs.readFileSync(serviceAccountPath, 'utf8');
+    } catch (readErr) {
+      console.error('Failed to read firebase-service-account.json:', readErr.message);
+    }
+  } else if (fs.existsSync(serviceAccountPathWin)) {
+    try {
+      serviceAccountJson = fs.readFileSync(serviceAccountPathWin, 'utf8');
+    } catch (readErr) {
+      console.error('Failed to read firebase-service-account.json.json:', readErr.message);
+    }
+  }
+}
+
+const isSaJsonDefined = !!serviceAccountJson;
 
 // Determine if we should use Firestore (Service Account JSON)
-const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
 if (serviceAccountJson) {
   try {
     const serviceAccount = JSON.parse(serviceAccountJson);
@@ -208,20 +227,6 @@ async function checkAndMigratePostgres() {
       await pgPool.query("ALTER TABLE users ADD COLUMN settings_sms INTEGER DEFAULT 1");
       await pgPool.query("ALTER TABLE users ADD COLUMN settings_wa INTEGER DEFAULT 1");
       await pgPool.query("ALTER TABLE users ADD COLUMN settings_lang TEXT DEFAULT 'english'");
-    }
-
-    // Migration check for cancellation/refund columns in Postgres bookings
-    const cancellationCheck = await pgPool.query(`
-      SELECT column_name 
-      FROM information_schema.columns 
-      WHERE table_name = 'bookings' AND column_name = 'cancellation_deadline'
-    `);
-    if (cancellationCheck.rows.length === 0) {
-      console.log("Migration: Adding cancellation and refund columns to bookings table in Postgres...");
-      await pgPool.query("ALTER TABLE bookings ADD COLUMN cancellation_deadline TEXT");
-      await pgPool.query("ALTER TABLE bookings ADD COLUMN cancelled_at TEXT");
-      await pgPool.query("ALTER TABLE bookings ADD COLUMN refund_amount REAL");
-      await pgPool.query("ALTER TABLE bookings ADD COLUMN refund_status TEXT");
     }
   } catch (err) {
     console.warn("Postgres migration check failed, skipping drops:", err.message);

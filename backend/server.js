@@ -600,7 +600,7 @@ app.post('/api/bookings/verify', authenticateUser, async (req, res) => {
     console.error('Error verifying payment:', err);
     res.status(500).json({ 
       error: 'Failed to verify payment and complete booking process', 
-      details: err.message || (err.toString && err.toString()) || String(err), 
+      details: err.message, 
       stack: err.stack 
     });
   }

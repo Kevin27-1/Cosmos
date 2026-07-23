@@ -34,3 +34,6 @@ Thumbs.db
 .idea/
 .agents/
 .gemini/
+
+# Service account credentials
+*service-account.json*
