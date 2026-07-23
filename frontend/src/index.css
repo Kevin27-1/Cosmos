@@ -1,17 +1,37 @@
-@import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,800;1,900&family=Space+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,700;1,800&display=swap');
 
 @import "tailwindcss";
 
+:root {
+  --color-primary: #14181F;
+  --color-secondary: #FF7A29;
+  --color-accent: #2FD9C4;
+  --color-background: #F7F7F5;
+  --color-surface: #FFFFFF;
+  --color-surface-dark: #1E232C;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 24px;
+  --font-heading: 'Plus Jakarta Sans', sans-serif;
+  --font-body: 'Inter', sans-serif;
+}
+
 @layer base {
   body {
-    background-color: #070707; /* Pure deep black */
-    color: #ffffff;
-    font-family: 'Space Mono', monospace;
+    background-color: var(--color-background);
+    color: #14181F;
+    font-family: 'Inter', sans-serif;
     -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    letter-spacing: -0.02em;
   }
 }
 
-/* Custom scrollbars for date picker horizontal scroll */
+/* Custom scrollbars */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -20,54 +40,67 @@
   scrollbar-width: none;
 }
 
-/* Neo-brutalist custom styling rules */
-.brutalist-border {
-  border: 1px solid #1f1f1f;
+/* Premium Card Shadows */
+.cosmos-shadow {
+  box-shadow: 0 4px 20px rgba(20, 24, 31, 0.08);
+}
+.cosmos-shadow-lg {
+  box-shadow: 0 12px 32px rgba(20, 24, 31, 0.12);
+}
+.cosmos-shadow-dark {
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+}
+.cosmos-glow-amber {
+  box-shadow: 0 0 24px rgba(255, 122, 41, 0.25);
+}
+.cosmos-glow-cyan {
+  box-shadow: 0 0 20px rgba(47, 217, 196, 0.25);
 }
 
-.brutalist-button-shadow {
-  box-shadow: 4px 4px 0px #111111;
+/* Accent Borders */
+.border-cosmos-dark {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.border-cosmos-light {
+  border: 1px solid rgba(20, 24, 31, 0.08);
 }
 
-.brutalist-button-shadow-green {
-  box-shadow: 4px 4px 0px rgba(34, 197, 94, 0.2);
-}
-
-.text-stroke-green {
-  -webkit-text-stroke: 1px #22c55e;
-  color: transparent;
-}
-
-/* Premium Animations */
-@keyframes fadeScale {
+/* Animations */
+@keyframes slowZoom {
   0% {
-    opacity: 0;
-    transform: scale(1.05);
-  }
-  100% {
-    opacity: 1;
     transform: scale(1);
   }
-}
-
-.animate-fade-scale {
-  animation: fadeScale 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes slideUpSticky {
-  0% {
-    transform: translateY(100%);
-  }
   100% {
-    transform: translateY(0);
+    transform: scale(1.05);
   }
 }
 
-.animate-slide-up-sticky {
-  animation: slideUpSticky 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.animate-slow-zoom {
+  animation: slowZoom 20s ease-out infinite alternate;
 }
 
-/* Scroll-triggered reveal — elements animate when they enter the viewport */
+@keyframes pulseSubtle {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+.animate-pulse-subtle {
+  animation: pulseSubtle 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Slot tap active feedback (<= 150ms) */
+.slot-tap-feedback {
+  transition: transform 0.12s ease-in-out, background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
+}
+.slot-tap-feedback:active {
+  transform: scale(0.95);
+}
+
+/* Scroll-triggered reveal */
 .scroll-reveal {
   opacity: 0;
   transform: translateY(24px);

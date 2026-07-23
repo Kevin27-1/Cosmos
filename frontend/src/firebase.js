@@ -16,6 +16,7 @@ let googleProvider = null;
 
 if (firebaseConfig.apiKey) {
   try {
+    console.log("[FIREBASE INITIALIZATION] Active Project ID:", firebaseConfig.projectId);
     const app = initializeApp(firebaseConfig);
     auth = getAuth(app);
     googleProvider = new GoogleAuthProvider();

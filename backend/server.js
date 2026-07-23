@@ -302,45 +302,45 @@ app.get('/api/reviews', async (req, res) => {
     }
   }
 
-  // Fallback / default reviews for Golden Arm Turf Alakode
+  // Fallback / default reviews for Cosmos Sports City, Malaparamba, Kozhikode (4.2★, 523 Reviews on Google)
   return res.json({
-    rating: 4.9,
-    total_ratings: 84,
+    rating: 4.2,
+    total_ratings: 523,
     reviews: [
       {
-        author_name: "Abhinav Ramesh",
+        author_name: "Muhammed Shafi",
         profile_photo_url: null,
         rating: 5,
-        relative_time_description: "2 days ago",
-        text: "The best football turf in the Alakode/Karuvanchal region! Premium artificial grass, perfect cushioning, and high-mast lights make night matches amazing. Very easy to book slots."
+        relative_time_description: "3 days ago",
+        text: "One of the best multi-sport facilities in Kozhikode! The football turf has top quality artificial grass and the badminton courts are super well maintained. Loved grabbing coffee from Favrolls Cafe after our match."
       },
       {
-        author_name: "Saurav K.",
+        author_name: "Anandakrishnan V.",
         profile_photo_url: null,
-        rating: 5,
+        rating: 4,
         relative_time_description: "1 week ago",
-        text: "Outstanding facilities and clean changing rooms. Played cricket here last weekend, the bounce is very consistent. Highly recommended!"
+        text: "Great multi-court arena located right at Malaparamba junction. We play 7-a-side football under floodlights every week. Clean locker rooms and ample parking for cars."
       },
       {
-        author_name: "Jithin Mathew",
+        author_name: "Gokul Das",
         profile_photo_url: null,
         rating: 5,
         relative_time_description: "2 weeks ago",
-        text: "Great turf court with excellent stadium lights. Easy location to find near Karuvanchal, plenty of parking space. Online advance payment system works flawlessly."
+        text: "Cosmos Sports City has everything under one roof. Excellent fitness gym with modern equipment and friendly trainers. The online booking flow is fast and reliable."
       },
       {
-        author_name: "Rahul Nambiar",
+        author_name: "Firoz Khan",
         profile_photo_url: null,
         rating: 4,
         relative_time_description: "3 weeks ago",
-        text: "FIFA-quality grass that is soft on the knees. Playing 5-a-side matches under the floodlights here is pure bliss. Will definitely book again!"
+        text: "Kerala's premier sports club experience. Played our corporate badminton tournament here — great seating area for spectators and excellent court illumination."
       },
       {
-        author_name: "Midhun Lal",
+        author_name: "Nithin K. V.",
         profile_photo_url: null,
         rating: 5,
         relative_time_description: "1 month ago",
-        text: "Very well maintained turf and reasonable rates. Friendly management and smooth booking system. Free drinking water and clean amenities are a huge plus."
+        text: "30+ years of Cosmos Sports trust shows in their management! Super clean venue, 24/7 floodlight availability, and very polite staff at the front desk."
       }
     ]
   });
@@ -569,7 +569,104 @@ app.post('/api/bookings/verify', authenticateUser, async (req, res) => {
   }
 });
 
+// ==========================================
+// BADMINTON, GYM & EVENTS BACKEND API ENDPOINTS
+// ==========================================
 
+// POST /api/services/book - Book Badminton / Gym / Combo Pass
+app.post('/api/services/book', async (req, res) => {
+  try {
+    const { type, category, title, customer_name, customer_phone, date, price, priceDetails } = req.body;
+
+    if (!type || !title || !customer_name || !customer_phone) {
+      return res.status(400).json({ error: 'Missing required pass booking parameters' });
+    }
+
+    const passId = 'CSC-' + Math.floor(100000 + Math.random() * 900000);
+    const createdAt = new Date().toISOString();
+    const validDate = date || createdAt.split('T')[0];
+
+    await query(
+      `INSERT INTO service_passes (id, type, category, title, customer_name, customer_phone, valid_date, price, price_details, status, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [passId, type, category || 'badminton', title, customer_name, customer_phone, validDate, price || 0, priceDetails || '', 'confirmed', createdAt]
+    );
+
+    const passRecord = {
+      id: passId,
+      type,
+      category: category || 'badminton',
+      title,
+      customer_name,
+      customer_phone,
+      date: validDate,
+      price: price || 0,
+      priceDetails: priceDetails || '',
+      status: 'confirmed',
+      created_at: createdAt
+    };
+
+    res.status(201).json({
+      success: true,
+      message: 'Service pass created successfully',
+      pass: passRecord
+    });
+  } catch (err) {
+    console.error('Error booking service pass:', err);
+    res.status(500).json({ error: 'Failed to create service pass' });
+  }
+});
+
+// GET /api/services/my-passes - Fetch passes for customer phone or all
+app.get('/api/services/my-passes', async (req, res) => {
+  try {
+    const { phone } = req.query;
+    let sql = `SELECT * FROM service_passes`;
+    let params = [];
+
+    if (phone) {
+      sql += ` WHERE customer_phone = $1`;
+      params.push(phone);
+    }
+
+    sql += ` ORDER BY created_at DESC`;
+
+    const result = await query(sql, params);
+    res.json(result.rows || []);
+  } catch (err) {
+    console.error('Error fetching service passes:', err);
+    res.status(500).json({ error: 'Failed to fetch service passes' });
+  }
+});
+
+// POST /api/events/inquire - Submit Event Inquiry
+app.post('/api/events/inquire', async (req, res) => {
+  try {
+    const { company, name, phone, date, type } = req.body;
+
+    if (!name || !phone) {
+      return res.status(400).json({ error: 'Name and phone are required for event inquiry' });
+    }
+
+    const eventId = 'EVT-' + Math.floor(100000 + Math.random() * 900000);
+    const createdAt = new Date().toISOString();
+
+    await query(
+      `INSERT INTO event_inquiries (id, company, name, phone, date, event_type, status, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [eventId, company || '', name, phone, date || '', type || 'Tournament & Team Building', 'pending', createdAt]
+    );
+
+    res.status(201).json({
+      success: true,
+      message: 'Event inquiry submitted successfully',
+      id: eventId
+    });
+  } catch (err) {
+    console.error('Error submitting event inquiry:', err);
+    res.status(500).json({ error: 'Failed to submit event inquiry' });
+  }
+});
 
 // JWT Admin Authentication Middleware
 const authenticateAdmin = (req, res, next) => {
@@ -589,6 +686,28 @@ const authenticateAdmin = (req, res, next) => {
     return res.status(401).json({ error: 'Unauthorized: Invalid admin token' });
   }
 };
+
+// GET /api/admin/events/inquiries - Admin get all event inquiries
+app.get('/api/admin/events/inquiries', authenticateAdmin, async (req, res) => {
+  try {
+    const result = await query(`SELECT * FROM event_inquiries ORDER BY created_at DESC`);
+    res.json(result.rows || []);
+  } catch (err) {
+    console.error('Error fetching event inquiries:', err);
+    res.status(500).json({ error: 'Failed to fetch event inquiries' });
+  }
+});
+
+// GET /api/admin/services/passes - Admin get all service passes
+app.get('/api/admin/services/passes', authenticateAdmin, async (req, res) => {
+  try {
+    const result = await query(`SELECT * FROM service_passes ORDER BY created_at DESC`);
+    res.json(result.rows || []);
+  } catch (err) {
+    console.error('Error fetching service passes:', err);
+    res.status(500).json({ error: 'Failed to fetch service passes' });
+  }
+});
 
 // POST /api/admin/login
 app.post('/api/admin/login', (req, res) => {

@@ -3,6 +3,7 @@ import { AreaChart, Area, XAxis, CartesianGrid, Tooltip, ResponsiveContainer } f
 import { auth } from './firebase.js';
 import BounceCards from './BounceCards.jsx';
 import Dock from './Dock.jsx';
+import CircularGallery from './CircularGallery.jsx';
 import { RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth';
 import { 
   Calendar, 
@@ -27,7 +28,17 @@ import {
   Lock,
   Mail,
   X,
-  ChevronLeft
+  ChevronLeft,
+  Dumbbell,
+  Coffee,
+  Trophy,
+  Building,
+  ShieldCheck,
+  CheckCircle2,
+  Zap,
+  Award,
+  Info,
+  Users
 } from 'lucide-react';
 
 // Format date to local YYYY-MM-DD string
@@ -87,11 +98,11 @@ export default function App() {
     return <AdminApp />;
   }
 
-  const [currentTab, setCurrentTab] = useState('home'); // 'home', 'book', 'passes', 'profile'
+  const [currentTab, setCurrentTab] = useState('home'); // 'home', 'facilities', 'book', 'passes', 'profile'
   const [profileSub, setProfileSub] = useState(null); // null, 'edit', 'faq', 'settings', 'help', 'cancel-board', 'invite', 'rate'
   const [publicSettings, setPublicSettings] = useState({
-    turf_name: 'Naduparambil Turf',
-    sport_types_offered: ['Football', 'Cricket']
+    turf_name: 'Cosmos Sports City',
+    sport_types_offered: ['Football Turf', 'Badminton', 'Fitness Gym', 'Favrolls Cafe']
   });
 
   const [reviewsData, setReviewsData] = useState(null);
@@ -110,6 +121,33 @@ export default function App() {
       .then(res => res.json())
       .then(data => setReviewsData(data))
       .catch(err => console.error('Failed to load reviews:', err));
+
+    fetch('/api/services/my-passes')
+      .then(res => res.json())
+      .then(passes => {
+        if (Array.isArray(passes) && passes.length > 0) {
+          const formattedPasses = passes.map(p => ({
+            id: p.id,
+            customer_name: p.customer_name,
+            customer_phone: p.customer_phone,
+            date: p.valid_date || p.date,
+            start_time: p.category === 'badminton' ? '06:00' : '07:00',
+            end_time: p.category === 'badminton' ? '23:00' : '22:00',
+            total_amount: p.price,
+            advance_paid_amount: p.price,
+            balance_amount: 0,
+            booking_status: 'confirmed',
+            balance_payment_status: 'paid_at_venue',
+            slot: {
+              date: p.valid_date || p.date,
+              start_time: p.title,
+              end_time: 'Pass Verified'
+            }
+          }));
+          setMyBookings(prev => [...formattedPasses, ...prev]);
+        }
+      })
+      .catch(err => console.error('Failed to load service passes:', err));
   }, []);
 
   // Custom Phone OTP Auth State
@@ -171,17 +209,35 @@ export default function App() {
   const [ratingSubmitted, setRatingSubmitted] = useState(false);
 
 
-  // INTERACTIVE HOME STATES
+  // INTERACTIVE HOME & MODAL STATES
+  const [bookingSubTab, setBookingSubTab] = useState('turf'); // 'turf', 'badminton', 'gym', 'events'
+  const [serviceModal, setServiceModal] = useState(null);
+  const [serviceForm, setServiceForm] = useState({ name: '', phone: '', date: '', notes: '' });
+  const [serviceBookingSuccess, setServiceBookingSuccess] = useState(null);
+  const [serviceLoading, setServiceLoading] = useState(false);
+
   const [liveTeaserText, setLiveTeaserText] = useState('Checking today\'s schedule...');
   const [liveTeaserSlotId, setLiveTeaserSlotId] = useState(null);
   const [showStickyCTA, setShowStickyCTA] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
 
+  // Membership & Corporate Modal States
+  const [membershipModalOpen, setMembershipModalOpen] = useState(false);
+  const [membershipSuccess, setMembershipSuccess] = useState(false);
+  const [membershipForm, setMembershipForm] = useState({ name: '', phone: '', plan: 'All-Access Pass' });
+
+  const [corporateModalOpen, setCorporateModalOpen] = useState(false);
+  const [corporateSuccess, setCorporateSuccess] = useState(false);
+  const [corporateForm, setCorporateForm] = useState({ company: '', name: '', phone: '', date: '', type: 'Tournament & Team Building' });
+
+  const [activeFacilityDetail, setActiveFacilityDetail] = useState(null);
+
   const galleryImages = [
-    { src: '/turf_real_day.jpg', caption: 'Golden Arm Turf Pitch View (Day)' },
-    { src: '/turf_real_night.jpg', caption: 'Playing at Night Under Lights' },
-    { src: '/turf_grass.jpg', caption: 'FIFA-certified Surface Close-up' }
+    { src: '/turf_hero.jpg', caption: 'FIFA-grade Football Turf & Stadium Lighting' },
+    { src: '/images/badminton_court_real.png', caption: 'Wooden & Synthetic Badminton Courts' },
+    { src: '/images/fitness_gym_real.jpg', caption: 'Cosmos Fitness Gym & Strength Training' },
+    { src: '/images/favrolls_cafe_real.jpg', caption: 'Favrolls Cafe & Player Refreshment Lounge' }
   ];
 
   // Restore session from localStorage on Mount
@@ -682,12 +738,16 @@ export default function App() {
       // Format with +91 country code if not specified
       const fullPhone = phoneNumber.startsWith('+') ? phoneNumber : `+91${phoneNumber}`;
 
-      // Initialize recaptcha container and verifier if not already present
-      if (!window.recaptchaVerifier) {
-        window.recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
-          'size': 'invisible'
-        });
+      // Always clear the old verifier — the DOM element may have been removed
+      // when the modal was closed/re-opened, causing "reCAPTCHA client element removed" error
+      if (window.recaptchaVerifier) {
+        try { window.recaptchaVerifier.clear(); } catch (_) {}
+        window.recaptchaVerifier = null;
       }
+
+      window.recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
+        'size': 'invisible'
+      });
 
       const confirmation = await signInWithPhoneNumber(auth, fullPhone, window.recaptchaVerifier);
       setConfirmationResult(confirmation);
@@ -696,6 +756,11 @@ export default function App() {
       console.log(`[FIREBASE AUTH] OTP sent to ${fullPhone}`);
     } catch (err) {
       console.error('Firebase sign-in request failed:', err);
+      // Reset verifier on error so next attempt starts fresh
+      if (window.recaptchaVerifier) {
+        try { window.recaptchaVerifier.clear(); } catch (_) {}
+        window.recaptchaVerifier = null;
+      }
       let errMsg = err.message;
       if (err.code === 'auth/operation-not-allowed') {
         errMsg = 'Phone auth is disabled. Enable it in your Firebase console under Authentication > Sign-in method.';
@@ -889,6 +954,60 @@ export default function App() {
     }, 200);
   };
 
+  const handleServiceBookingSubmit = async (e) => {
+    e.preventDefault();
+    if (!serviceModal) return;
+    setServiceLoading(true);
+
+    const payload = {
+      type: serviceModal.type || 'pass',
+      category: serviceModal.category || 'badminton',
+      title: serviceModal.title,
+      customer_name: serviceForm.name || (user ? user.name : 'Guest Player'),
+      customer_phone: serviceForm.phone || (user ? user.phone : '9876543210'),
+      date: serviceForm.date || toLocalDateString(new Date()),
+      price: serviceModal.price,
+      priceDetails: serviceModal.priceDetails
+    };
+
+    try {
+      const res = await fetch('/api/services/book', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      const passRecord = data.pass || { ...payload, id: 'CSC-' + Math.floor(100000 + Math.random() * 900000) };
+
+      setServiceLoading(false);
+      setServiceBookingSuccess(passRecord);
+      setMyBookings(prev => [
+        {
+          id: passRecord.id,
+          customer_name: passRecord.customer_name,
+          customer_phone: passRecord.customer_phone,
+          date: passRecord.date,
+          start_time: serviceModal.category === 'badminton' ? '06:00' : '07:00',
+          end_time: serviceModal.category === 'badminton' ? '23:00' : '22:00',
+          total_amount: serviceModal.price,
+          advance_paid_amount: serviceModal.price,
+          balance_amount: 0,
+          booking_status: 'confirmed',
+          balance_payment_status: 'paid_at_venue',
+          slot: {
+            date: passRecord.date,
+            start_time: serviceModal.title,
+            end_time: 'Pass Verified'
+          }
+        },
+        ...prev
+      ]);
+    } catch (err) {
+      console.error('Failed to save service pass:', err);
+      setServiceLoading(false);
+    }
+  };
+
   const todayStr = toLocalDateString(new Date());
   const nowTime = new Date();
   const currentHour = nowTime.getHours();
@@ -906,710 +1025,1610 @@ export default function App() {
   const stats = getStats();
 
   return (
-    <div className="min-h-screen w-full bg-[#070707] text-white">
-    <div className="relative flex flex-col items-center pb-24 w-full max-w-md mx-auto md:max-w-none md:mx-0 md:pb-0">
-      
-      {/* HEADER SECTION (EXCEPT ON HOME SCREEN) */}
-      {currentTab !== 'home' && !profileSub && (
-        <header className="w-full flex items-center justify-between pb-3 px-6 pt-6 mb-2 border-b border-neutral-900">
-          <span className="text-xs font-bold uppercase tracking-widest text-[#22c55e] flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#22c55e]"></span>
-            {currentTab === 'book' && 'Slots Selection'}
-            {currentTab === 'passes' && 'Voucher List'}
-            {currentTab === 'profile' && 'User Dashboard'}
-          </span>
-          <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">
-            {publicSettings.turf_name}
-          </span>
-        </header>
-      )}
-
-      {/* --- TAB CONTENT CONTAINER --- */}
-
-      {/* 1. HOME TAB */}
-      {currentTab === 'home' && (
-        <main className="flex-1 w-full flex flex-col">
-          
-          {/* A. HERO SECTION */}
-          {/* Mobile: 320px tall centered card | Desktop: full-bleed tall split */}
-          <section className="relative w-full h-[320px] md:h-[520px] overflow-hidden flex items-center justify-center md:justify-start">
-            <div className="absolute inset-0 z-0">
-              <img 
-                src="/turf_hero.jpg" 
-                alt="Golden Arm Turf" 
-                className="w-full h-full object-cover animate-fade-scale"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#070707] via-black/50 to-transparent md:bg-gradient-to-r md:from-black/90 md:via-black/60 md:to-transparent"></div>
-            </div>
-
-            {/* Mobile hero content — centered */}
-            <div className="relative z-10 text-center px-6 flex flex-col items-center md:hidden">
-              <div style={{transitionDelay:'0ms'}} className="scroll-reveal border border-[#22c55e]/60 bg-black/40 text-[#22c55e] px-3 py-0.5 text-[9px] font-bold uppercase tracking-widest flex items-center gap-2 mb-3">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#22c55e] animate-pulse"></span>
-                Open 24 Hours
-              </div>
-              {user && (
-                <div style={{transitionDelay:'80ms'}} className="scroll-reveal text-[10px] font-bold text-[#22c55e] uppercase tracking-widest mb-2">
-                  Hi, {user.name}
-                </div>
-              )}
-              {(() => {
-                const nameParts = publicSettings.turf_name.split(' ');
-                const firstName = nameParts[0] || 'Naduparambil';
-                const lastName = nameParts.slice(1).join(' ') || 'Turf';
-                return (
-                  <>
-                    <h1 style={{transitionDelay:'80ms'}} className="scroll-reveal text-[1.85rem] sm:text-[2.25rem] font-black tracking-wider uppercase text-white leading-none">
-                      {firstName}
-                    </h1>
-                    <h1 style={{transitionDelay:'160ms'}} className="scroll-reveal text-[3rem] sm:text-[3.5rem] font-black tracking-wider uppercase text-[#22c55e] leading-none mt-0.5">
-                      {lastName}
-                    </h1>
-                  </>
-                );
-              })()}
-              <p style={{transitionDelay:'260ms'}} className="scroll-reveal text-neutral-300 text-[9px] font-bold uppercase tracking-widest mt-2 max-w-[280px]">
-                {publicSettings.turf_name}'s Premier Turf Arena
-              </p>
-              <button
-                onClick={() => setCurrentTab('book')}
-                style={{transitionDelay:'380ms'}}
-                className="scroll-reveal mt-6 px-8 py-3.5 bg-[#22c55e] text-black font-extrabold text-[11px] uppercase tracking-widest rounded-none border border-black hover:bg-[#1db252] transition shadow-[3px_3px_0px_#000000] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0px_#000]"
-              >
-                Book Court Now &rarr;
-              </button>
-            </div>
-
-            {/* Desktop hero content — left-aligned, large */}
-            <div className="relative z-10 hidden md:flex flex-col items-start px-16 max-w-3xl">
-              <div className="scroll-reveal border border-[#22c55e]/60 bg-black/40 text-[#22c55e] px-4 py-1 text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 mb-5">
-                <span className="w-2 h-2 rounded-full bg-[#22c55e] animate-pulse"></span>
-                Open 24 Hours • Alakode, Kerala
-              </div>
-              {user && (
-                <div className="scroll-reveal text-xs font-bold text-[#22c55e] uppercase tracking-widest mb-3">
-                  Welcome back, {user.name}
-                </div>
-              )}
-              {(() => {
-                const nameParts = publicSettings.turf_name.split(' ');
-                const firstName = nameParts[0] || 'Naduparambil';
-                const lastName = nameParts.slice(1).join(' ') || 'Turf';
-                return (
-                  <>
-                    <h1 className="scroll-reveal text-[4rem] lg:text-[5rem] font-black tracking-wider uppercase text-white leading-none">
-                      {firstName}
-                    </h1>
-                    <h1 style={{transitionDelay:'120ms'}} className="scroll-reveal text-[5.5rem] lg:text-[6.5rem] font-black tracking-wider uppercase text-[#22c55e] leading-none">
-                      {lastName}
-                    </h1>
-                  </>
-                );
-              })()}
-              <p style={{transitionDelay:'240ms'}} className="scroll-reveal text-neutral-400 text-sm font-bold uppercase tracking-widest mt-4 max-w-md">
-                Alakode's Premier 5-a-side Turf — Football & Cricket
-              </p>
-              <div style={{transitionDelay:'360ms'}} className="scroll-reveal flex items-center gap-4 mt-8">
-                <button
-                  onClick={() => setCurrentTab('book')}
-                  className="px-10 py-4 bg-[#22c55e] text-black font-extrabold text-sm uppercase tracking-widest rounded-none border border-black hover:bg-[#1db252] transition shadow-[4px_4px_0px_#000000] hover:shadow-[2px_2px_0px_#000] active:translate-x-1 active:translate-y-1"
-                >
-                  Book a Slot &rarr;
-                </button>
-                <button
-                  onClick={() => {
-                    document.querySelector('.gallery-anchor')?.scrollIntoView({ behavior: 'smooth' });
-                  }}
-                  className="px-10 py-4 border border-neutral-700 text-neutral-300 font-bold text-sm uppercase tracking-widest rounded-none hover:border-white hover:text-white transition"
-                >
-                  See Gallery
-                </button>
-              </div>
-            </div>
-          </section>
-
-          {/* B. LIVE AVAILABILITY TEASER */}
-          <section className="scroll-reveal w-full px-6 py-2 bg-neutral-950 border-y border-neutral-900 md:px-16">
-            <div className="md:max-w-7xl md:mx-auto">
-            <button
-              onClick={handleLiveTeaserClick}
-              className="w-full flex items-center justify-between py-2 text-left text-xs font-bold hover:opacity-80 transition group"
-            >
-              <span className="flex items-center gap-2 text-white">
-                <Sparkles className="w-4 h-4 text-[#22c55e] animate-bounce" />
-                <span>{liveTeaserText}</span>
+    <div className="min-h-screen w-full bg-[#14181F] text-white selection:bg-[#FF7A29] selection:text-black">
+      {/* BRAND STICKY NAVBAR */}
+      <header className="sticky top-0 z-50 w-full bg-[#14181F]/95 backdrop-blur-md border-b border-white/10 px-4 md:px-12 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 transition-all">
+        <div className="flex items-center justify-between w-full lg:w-auto">
+          <div className="flex items-center gap-3 cursor-pointer" onClick={() => setCurrentTab('home')}>
+            <img src="/cosmos-logo.png" alt="Cosmos Sports City" className="w-10 h-10 object-contain" style={{ mixBlendMode: 'screen' }} />
+            <div>
+              <span className="font-extrabold text-sm md:text-base tracking-tight text-white block uppercase leading-none">
+                Cosmos Sports City
               </span>
-              <span className="text-[10px] text-[#22c55e] uppercase tracking-wider flex items-center gap-0.5 group-hover:translate-x-1 transition-transform">
-                Book <ChevronRight className="w-3.5 h-3.5" />
+              <span className="text-[10px] text-[#2FD9C4] font-semibold tracking-wider flex items-center gap-1 mt-0.5">
+                <MapPin className="w-2.5 h-2.5 inline" /> Malaparamba, Kozhikode
               </span>
-            </button>
-            </div>
-          </section>
-
-          {/* C. WHY BOOK HERE */}
-          <section className="scroll-reveal w-full px-6 py-8 md:px-16 md:py-16 border-b border-neutral-900">
-            <div className="md:max-w-7xl md:mx-auto">
-              <h3 className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-5 md:text-xs md:mb-10">
-                WHY PLAY WITH US?
-              </h3>
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-6">
-                {[
-                  { icon: '💡', title: 'Floodlit turf', desc: 'Vibrant high-mast lights for night games' },
-                  { icon: '🌿', title: 'FIFA quality grass', desc: 'Resurfaced shock-absorbent synthetic surface' },
-                  { icon: '🚿', title: 'Premium amenities', desc: 'Changing rooms, showers, and on-site parking' },
-                  { icon: '⚡', title: 'Instant booking', desc: 'Book slots securely online in seconds' }
-                ].map((card, i) => (
-                  <div
-                    key={i}
-                    className="border border-neutral-900 bg-neutral-950/40 p-4 md:p-6 hover:border-neutral-700 hover:bg-neutral-900/30 transition active:scale-98"
-                  >
-                    <span className="text-2xl md:text-4xl block mb-2 md:mb-4">{card.icon}</span>
-                    <h4 className="text-xs md:text-sm font-black text-white uppercase tracking-tight mb-1 md:mb-2">{card.title}</h4>
-                    <p className="text-[9px] md:text-xs text-neutral-500 leading-normal font-medium">{card.desc}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </section>
-
-          {/* D. PHOTO GALLERY SECTION */}
-          <section className="scroll-reveal gallery-anchor w-full py-8 border-t border-neutral-900 md:py-16 md:border-t-0">
-            <div className="md:max-w-7xl md:mx-auto md:px-16">
-              <h3 className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-4 px-6 md:px-0 md:text-xs md:mb-8">
-                COURT GALLERY
-              </h3>
-              {/* Mobile: horizontal scroll */}
-              <div className="flex md:hidden gap-3 overflow-x-auto px-6 pb-4 no-scrollbar snap-x snap-mandatory scroll-smooth">
-                {galleryImages.map((img, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => handleLightboxOpen(idx)}
-                    className="flex-shrink-0 w-[180px] h-[120px] border border-neutral-900 bg-neutral-950 relative overflow-hidden snap-center hover:border-[#22c55e]/50 transition"
-                  >
-                    <img src={img.src} alt={img.caption} className="w-full h-full object-cover hover:scale-105 transition duration-300" />
-                    <div className="absolute bottom-0 inset-x-0 bg-black/80 px-2 py-1 text-[8px] font-bold uppercase tracking-wider text-neutral-400 text-left truncate">{img.caption}</div>
-                  </button>
-                ))}
-              </div>
-              {/* Desktop: grid */}
-              <div className="hidden md:grid grid-cols-3 gap-4">
-                {galleryImages.map((img, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => handleLightboxOpen(idx)}
-                    className="w-full h-[220px] border border-neutral-900 bg-neutral-950 relative overflow-hidden hover:border-[#22c55e]/50 transition group"
-                  >
-                    <img src={img.src} alt={img.caption} className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
-                    <div className="absolute bottom-0 inset-x-0 bg-black/80 px-3 py-2 text-[9px] font-bold uppercase tracking-wider text-neutral-400 text-left truncate">{img.caption}</div>
-                  </button>
-                ))}
-              </div>
-              <p className="text-[8px] text-neutral-600 text-center uppercase tracking-widest font-bold mt-4 md:hidden">Swipe to explore • Tap to expand</p>
-              <p className="hidden md:block text-[9px] text-neutral-600 text-center uppercase tracking-widest font-bold mt-4">Click any photo to expand</p>
-            </div>
-          </section>
-
-          {/* REVIEWS & TESTIMONIALS SECTION */}
-          {reviewsData && reviewsData.reviews && Array.isArray(reviewsData.reviews) && reviewsData.reviews.length > 0 && (
-            <section className="scroll-reveal w-full py-8 border-t border-neutral-900 md:py-16">
-              <div className="md:max-w-7xl md:mx-auto md:px-16 text-center">
-                <div className="flex justify-between items-end mb-8 px-6 md:px-0">
-                  <div className="text-left">
-                    <h3 className="text-[10px] md:text-xs font-bold text-neutral-500 uppercase tracking-widest mb-1">
-                      Google Maps Reviews
-                    </h3>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xl md:text-2xl font-black text-white">{reviewsData.rating || 5}</span>
-                      <span className="text-[#22c55e] text-sm md:text-base font-black">★★★★★</span>
-                      <span className="text-[9px] md:text-xs text-neutral-500 font-bold uppercase">
-                        ({reviewsData.total_ratings || 0} Reviews)
-                      </span>
-                    </div>
-                  </div>
-                  <a
-                    href="https://maps.google.com/?q=Golden+Arm+Turf+Alakode"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-4 py-2 border border-neutral-800 text-neutral-400 hover:border-[#22c55e] hover:text-[#22c55e] font-bold text-[9px] uppercase tracking-wider transition"
-                  >
-                    Write a Review
-                  </a>
-                </div>
-
-                {/* Animated BounceCards stack */}
-                <div className="w-full flex justify-center py-6 overflow-hidden min-h-[260px]">
-                  <BounceCards
-                    cards={reviewsData.reviews.slice(0, 5).map((r, idx) => (
-                      <div key={idx} className="w-full h-full flex flex-col justify-between p-4 text-left select-none">
-                        <div>
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="text-[10px] font-black text-white uppercase truncate max-w-[125px]">
-                              {r.author_name}
-                            </span>
-                            <span className="text-[#22c55e] text-[8px]">
-                              {"★".repeat(Math.round(r.rating || 5))}
-                            </span>
-                          </div>
-                          <p className="text-[9.5px] text-neutral-400 font-medium leading-relaxed line-clamp-4">
-                            "{r.text}"
-                          </p>
-                        </div>
-                        <span className="text-[8px] text-neutral-600 font-bold uppercase block mt-1">
-                          {r.relative_time_description}
-                        </span>
-                      </div>
-                    ))}
-                    containerWidth={320}
-                    containerHeight={220}
-                    animationDelay={0.2}
-                    animationStagger={0.06}
-                    enableHover={true}
-                  />
-                </div>
-                <p className="text-[8px] text-neutral-600 uppercase tracking-widest font-bold mt-2">
-                  Hover or tap reviews to inspect details
-                </p>
-              </div>
-            </section>
-          )}
-
-          {/* E+F. PRICING & LOCATION — stacked on mobile, side-by-side on desktop */}
-          <section className="scroll-reveal w-full border-t border-neutral-900 md:py-16">
-            <div className="md:max-w-7xl md:mx-auto md:px-16 md:grid md:grid-cols-2 md:gap-8">
-
-              {/* Pricing card */}
-              <div className="px-6 py-6 md:px-0 md:py-0 bg-neutral-950/30 md:bg-transparent border-b border-neutral-900 md:border-0">
-                <h4 className="text-[9px] md:text-xs font-bold text-neutral-500 uppercase tracking-widest mb-4">
-                  GLANCE RATE &amp; INFO
-                </h4>
-                <div className="border border-neutral-900 bg-neutral-950 p-4 md:p-8">
-                  <div className="grid grid-cols-3 gap-2 text-center divide-x divide-neutral-900">
-                    <div>
-                      <span className="text-[8px] md:text-[10px] text-neutral-500 block uppercase font-bold">Rates</span>
-                      <span className="text-xs md:text-xl font-black text-white mt-1 block">₹900 - 1200</span>
-                    </div>
-                    <div>
-                      <span className="text-[8px] md:text-[10px] text-neutral-500 block uppercase font-bold">Hours</span>
-                      <span className="text-xs md:text-xl font-black text-white mt-1 block">24 Hours</span>
-                    </div>
-                    <div>
-                      <span className="text-[8px] md:text-[10px] text-neutral-500 block uppercase font-bold">Sports</span>
-                      <span className="text-xs md:text-xl font-black text-white mt-1 block">Football / Cricket</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Location card */}
-              <div className="px-6 py-8 md:px-0 md:py-0">
-                <h3 className="text-[10px] md:text-xs font-bold text-neutral-500 uppercase tracking-widest mb-4">
-                  COURT LOCATION
-                </h3>
-                <div className="border border-neutral-900 bg-neutral-950 p-4 md:p-6">
-                  <div className="w-full h-[150px] md:h-[200px] border border-neutral-900 mb-4 bg-[#070707] overflow-hidden">
-                    <iframe
-                      title="Golden Arm Turf Location Map"
-                      width="100%"
-                      height="100%"
-                      style={{ border: 0 }}
-                      loading="lazy"
-                      allowFullScreen
-                      src="https://maps.google.com/maps?q=Golden+Arm+Turf+Alakode&t=&z=15&ie=UTF8&iwloc=&output=embed"
-                    ></iframe>
-                  </div>
-                  <span className="text-[8px] uppercase font-bold text-neutral-500 block">Address</span>
-                  <p className="text-[10px] md:text-xs font-bold text-white mt-0.5 leading-relaxed">
-                    Golden Arm Turf, Alakode, Kerala 670571
-                  </p>
-                  <a
-                    href="https://maps.google.com/?q=Golden+Arm+Turf+Alakode"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-4 w-full py-3 border border-[#22c55e] text-[#22c55e] hover:bg-[#22c55e]/5 font-extrabold text-[10px] uppercase tracking-wider rounded-none transition flex items-center justify-center gap-1.5"
-                  >
-                    <MapPin className="w-3.5 h-3.5" />
-                    Get Directions on Map
-                  </a>
-                </div>
-              </div>
-
-            </div>
-          </section>
-
-          {/* G. SCROLL-TRIGGERED STICKY BOTTOM CTA */}
-          {showStickyCTA && (
-            <div className="fixed bottom-20 left-0 right-0 max-w-md mx-auto p-4 z-40 bg-neutral-950 border border-neutral-900 flex justify-between items-center animate-slide-up-sticky shadow-[0_-5px_20px_rgba(0,0,0,0.8)]">
-              <div>
-                <span className="text-[9px] uppercase font-bold text-[#22c55e] block tracking-wider">Golden Arm Turf</span>
-                <span className="text-[10px] font-black text-white block uppercase mt-0.5">Court Open • book now</span>
-              </div>
-              <button
-                onClick={() => {
-                  setCurrentTab('book');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className="px-6 py-2.5 bg-[#22c55e] text-black font-extrabold text-[10px] uppercase tracking-wider rounded-none"
-              >
-                Reserve Slot &rarr;
-              </button>
-            </div>
-          )}
-
-        </main>
-      )}
-
-      {/* 2. BOOK TAB */}
-      {currentTab === 'book' && (
-        <main className="flex-1 w-full flex flex-col px-6">
-          <div className="mb-6">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-2 px-1">
-              Select Booking Date
-            </label>
-            <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar scroll-smooth">
-              {dates.map((dateObj, idx) => {
-                const dateStr = toLocalDateString(dateObj);
-                const isSelected = selectedDate === dateStr;
-                const isToday = idx === 0;
-                
-                const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
-                const dayNum = dateObj.getDate();
-
-                return (
-                  <button
-                    key={dateStr}
-                    onClick={() => setSelectedDate(dateStr)}
-                    className={`flex-shrink-0 flex flex-col items-center justify-center w-14 h-16 rounded-none border transition duration-200 ${
-                      isSelected
-                        ? 'bg-[#22c55e] border-black text-black font-extrabold shadow-[2px_2px_0px_rgba(255,255,255,0.08)]'
-                        : 'bg-neutral-950 border-neutral-900 text-neutral-400 hover:border-neutral-800'
-                    }`}
-                  >
-                    <span className="text-[9px] uppercase font-bold tracking-tighter opacity-80">
-                      {isToday ? 'Today' : dayName}
-                    </span>
-                    <span className="text-base font-black tracking-tight leading-none mt-1">
-                      {dayNum}
-                    </span>
-                  </button>
-                );
-              })}
             </div>
           </div>
 
-          <div className="flex-1">
-            <div className="flex justify-between items-center mb-4 px-1">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                Hourly Blocks
-              </label>
-              {activeSlots.length > 0 && (
-                <span className="text-[10px] text-[#22c55e] font-bold uppercase tracking-widest">
-                  {activeSlots.filter(s => s.status === 'available').length} Left
-                </span>
-              )}
-            </div>
-
-            {error && (
-              <div className="border border-red-955 bg-red-955/20 p-5 rounded-none text-center mb-6">
-                <AlertTriangle className="w-8 h-8 text-red-500 mx-auto mb-2" />
-                <p className="text-xs text-neutral-300 font-bold mb-4">{error}</p>
-                <button 
-                  onClick={() => fetchSlots(selectedDate)}
-                  className="px-4 py-2 border border-red-500 text-red-500 hover:bg-red-500/10 text-xs font-bold transition"
-                >
-                  Retry Connection
-                </button>
-              </div>
+          {/* User Action Button (Mobile Header) */}
+          <div className="flex lg:hidden items-center gap-2">
+            {user ? (
+              <button
+                onClick={() => { setCurrentTab('profile'); setProfileSub(null); }}
+                className="flex items-center gap-1.5 bg-[#1E232C] border border-white/10 px-3 py-1 rounded-full text-xs font-bold text-white"
+              >
+                <div className="w-5 h-5 rounded-full bg-[#FF7A29]/20 border border-[#FF7A29] text-[#FF7A29] flex items-center justify-center text-[9px] font-black">
+                  {user.name ? user.name[0].toUpperCase() : 'U'}
+                </div>
+                <span className="text-neutral-200 text-[11px] truncate max-w-[80px]">{user.name}</span>
+              </button>
+            ) : (
+              <button
+                onClick={() => { setCurrentTab('profile'); setProfileSub(null); }}
+                className="bg-[#FF7A29] text-black font-extrabold text-[11px] px-3.5 py-1.5 rounded-full transition"
+              >
+                Sign In
+              </button>
             )}
+          </div>
+        </div>
 
-            {!loading && !error && activeSlots.length === 0 && (
-              <div className="border border-neutral-900 bg-neutral-955/40 p-6 rounded-none text-center mb-6 flex flex-col items-center">
-                <Calendar className="w-10 h-10 text-neutral-700 mb-2" />
-                <p className="text-xs font-bold text-white mb-1 uppercase tracking-wider">No Slots Available</p>
-                <p className="text-[10px] text-neutral-500 mb-5 max-w-[220px]">
-                  Hourly slots have not been generated for {formatDateDisplayShort(selectedDate)}.
-                </p>
-                <button
-                  onClick={handleQuickSeed}
-                  disabled={seeding}
-                  className="w-full py-3 border border-[#22c55e] text-[#22c55e] hover:bg-[#22c55e]/10 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 active:scale-[0.98] transition disabled:opacity-50"
-                >
-                  {seeding ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Generating Slots...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-3.5 h-3.5" /> Auto-Seed 24 Hours
-                    </>
+        {/* Navigation Links (Desktop & Mobile Scrollable Bar) */}
+        <nav className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 lg:py-0 w-full lg:w-auto border-t lg:border-t-0 border-white/5 pt-2 lg:pt-0">
+          {[
+            { id: 'home', label: 'Home' },
+            { id: 'book', label: 'Booking' },
+            { id: 'passes', label: 'Passes' },
+            { id: 'profile', label: 'Profile' }
+          ].map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => {
+                setCurrentTab(tab.id);
+                setProfileSub(null);
+              }}
+              className={`flex-shrink-0 px-3.5 py-1.5 text-xs font-bold rounded-full transition-all ${
+                currentTab === tab.id
+                  ? 'bg-[#FF7A29] text-black shadow-md'
+                  : 'text-neutral-300 hover:text-white bg-[#1E232C]/60 hover:bg-white/10'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </nav>
+
+        {/* User Action Button (Desktop Only) */}
+        <div className="hidden lg:flex items-center gap-3">
+          {user ? (
+            <button
+              onClick={() => { setCurrentTab('profile'); setProfileSub(null); }}
+              className="flex items-center gap-2 bg-[#1E232C] border border-white/10 hover:border-[#FF7A29]/50 px-3.5 py-1.5 rounded-full text-xs font-bold text-white transition"
+            >
+              <div className="w-6 h-6 rounded-full bg-[#FF7A29]/20 border border-[#FF7A29] text-[#FF7A29] flex items-center justify-center text-[10px] font-black">
+                {user.name ? user.name[0].toUpperCase() : 'U'}
+              </div>
+              <span className="text-neutral-200">{user.name}</span>
+            </button>
+          ) : (
+            <button
+              onClick={() => { setCurrentTab('profile'); setProfileSub(null); }}
+              className="bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs px-5 py-2 rounded-full transition shadow-md flex items-center gap-1.5 active:scale-95"
+            >
+              <User className="w-3.5 h-3.5" /> Sign In
+            </button>
+          )}
+          <a
+            href="/admin"
+            className="text-[10px] uppercase font-bold text-neutral-400 hover:text-[#2FD9C4] transition border border-white/10 hover:border-[#2FD9C4]/40 px-2.5 py-1.5 rounded-md"
+          >
+            Admin Desk
+          </a>
+        </div>
+      </header>
+
+      <div className="relative flex flex-col items-center pb-24 w-full mx-auto md:pb-0">
+        
+        {/* --- TAB CONTENT CONTAINER --- */}
+
+        {/* 1. HOME TAB */}
+        {currentTab === 'home' && (
+          <main className="flex-1 w-full flex flex-col bg-[#F7F7F5] text-[#14181F]">
+            
+            {/* A. HERO SECTION — Full Bleed Charcoal Background */}
+            <section className="relative w-full bg-[#14181F] text-white py-16 lg:py-24 px-6 md:px-16 overflow-hidden">
+              {/* Background Glows & Image Overlay */}
+              <div className="absolute inset-0 opacity-20 pointer-events-none">
+                <img 
+                  src="/turf_hero.jpg" 
+                  alt="Cosmos Sports City" 
+                  className="w-full h-full object-cover filter brightness-75 animate-slow-zoom"
+                />
+              </div>
+              <div className="absolute -top-24 -left-24 w-96 h-96 bg-[#FF7A29]/15 rounded-full blur-3xl pointer-events-none"></div>
+              <div className="absolute top-1/2 -right-24 w-96 h-96 bg-[#2FD9C4]/15 rounded-full blur-3xl pointer-events-none"></div>
+
+              <div className="relative z-10 max-w-6xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-12">
+                
+                {/* Hero Left Content */}
+                <div className="flex-1 text-center lg:text-left flex flex-col items-center lg:items-start">
+                  
+                  {/* Social Proof & Rating Badge */}
+                  <div className="inline-flex items-center gap-2.5 bg-[#1E232C] border border-white/15 px-4 py-1.5 rounded-full mb-6 text-xs font-semibold shadow-lg">
+                    <span className="flex items-center text-amber-400 font-bold gap-1">
+                      <Star className="w-4 h-4 fill-amber-400 text-amber-400" /> 4.2
+                    </span>
+                    <span className="text-neutral-400">|</span>
+                    <span className="text-neutral-200">523 Google Reviews</span>
+                    <span className="w-2 h-2 rounded-full bg-[#2FD9C4] animate-pulse ml-1"></span>
+                    <span className="text-[#2FD9C4] text-[11px] font-bold uppercase tracking-wider hidden sm:inline">Verified Facility</span>
+                  </div>
+
+                  {user && (
+                    <div className="text-xs font-bold text-[#FF7A29] uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 inline" /> Welcome back, {user.name}
+                    </div>
                   )}
+
+                  {/* Main Headline */}
+                  <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold uppercase tracking-tight text-white leading-[1.08] mb-4">
+                    Kerala's First <br />
+                    <span className="text-[#FF7A29] drop-shadow-sm">Multi-Court Sports City</span>
+                  </h1>
+
+                  <p className="text-neutral-300 text-base md:text-lg font-normal max-w-2xl leading-relaxed mb-8">
+                    Kozhikode's premier 24/7 sports complex in Malaparamba. Featuring FIFA-grade football turf, wooden badminton courts, fitness gym, and Favrolls Cafe under one roof.
+                  </p>
+
+                  {/* Dual Action CTAs */}
+                  <div className="flex flex-col sm:flex-row items-center gap-4 w-full sm:w-auto">
+                    <button
+                      onClick={() => setCurrentTab('book')}
+                      className="w-full sm:w-auto px-8 py-4 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-sm uppercase tracking-wider rounded-xl transition-all shadow-[0_4px_20px_rgba(255,122,41,0.35)] active:scale-95 flex items-center justify-center gap-2"
+                    >
+                      <Zap className="w-4 h-4 fill-black" /> Book Turf Slot Now
+                    </button>
+                    <button
+                      onClick={() => {
+                        document.querySelector('.facilities-anchor')?.scrollIntoView({ behavior: 'smooth' });
+                      }}
+                      className="w-full sm:w-auto px-8 py-4 bg-[#1E232C] hover:bg-white/10 text-white font-bold text-sm uppercase tracking-wider rounded-xl border border-white/20 transition flex items-center justify-center gap-2"
+                    >
+                      Explore Facilities
+                    </button>
+                  </div>
+
+                  {/* Trust Strip */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-12 pt-8 border-t border-white/10 w-full text-left">
+                    <div>
+                      <span className="text-2xl font-black text-white block">30+ Yrs</span>
+                      <span className="text-[11px] text-neutral-400 font-medium uppercase tracking-wider block">Cosmos Heritage</span>
+                    </div>
+                    <div>
+                      <span className="text-2xl font-black text-[#2FD9C4] block">4-in-1</span>
+                      <span className="text-[11px] text-neutral-400 font-medium uppercase tracking-wider block">Sports Hub</span>
+                    </div>
+                    <div>
+                      <span className="text-2xl font-black text-[#FF7A29] block">523★</span>
+                      <span className="text-[11px] text-neutral-400 font-medium uppercase tracking-wider block">Google Reviews</span>
+                    </div>
+                    <div>
+                      <span className="text-2xl font-black text-white block">24/7</span>
+                      <span className="text-[11px] text-neutral-400 font-medium uppercase tracking-wider block">Floodlit Arena</span>
+                    </div>
+                  </div>
+
+                </div>
+
+                {/* Hero Right Visual Card */}
+                <div className="w-full lg:w-[440px] bg-[#1E232C] border border-white/15 rounded-3xl p-6 shadow-2xl relative overflow-hidden">
+                  <div className="relative h-64 rounded-2xl overflow-hidden mb-5">
+                    <img 
+                      src="/turf_hero.jpg" 
+                      alt="Cosmos Football Arena" 
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute top-3 right-3 bg-[#14181F]/90 backdrop-blur-md px-3 py-1 rounded-full text-[11px] font-bold text-[#2FD9C4] border border-[#2FD9C4]/30 flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-[#2FD9C4] animate-pulse"></span> Arena Live
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between mb-3">
+                    <div>
+                      <h4 className="text-lg font-bold text-white uppercase tracking-tight">Main Football Turf</h4>
+                      <p className="text-xs text-neutral-400">FIFA-Certified Synthetic Grass Pitch</p>
+                    </div>
+                    <span className="text-sm font-black text-[#FF7A29] bg-[#FF7A29]/10 px-3 py-1 rounded-lg border border-[#FF7A29]/20">
+                      ₹900/hr
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => setCurrentTab('book')}
+                    className="w-full py-3 bg-white/10 hover:bg-[#FF7A29] hover:text-black text-white font-bold text-xs uppercase tracking-wider rounded-xl transition flex items-center justify-center gap-2 mt-2"
+                  >
+                    Check Today's Available Slots
+                  </button>
+                </div>
+
+              </div>
+            </section>
+
+            {/* B. LIVE AVAILABILITY TEASER STRIP */}
+            <section className="w-full bg-[#1E232C] text-white px-6 py-3 border-y border-white/10">
+              <div className="max-w-6xl mx-auto flex items-center justify-between text-xs font-semibold">
+                <button
+                  onClick={handleLiveTeaserClick}
+                  className="flex items-center gap-2.5 hover:text-[#FF7A29] transition group text-left"
+                >
+                  <Sparkles className="w-4 h-4 text-[#FF7A29] animate-bounce" />
+                  <span>{liveTeaserText}</span>
+                </button>
+                <button
+                  onClick={() => setCurrentTab('book')}
+                  className="text-[#2FD9C4] font-bold uppercase tracking-wider text-[11px] hover:underline flex items-center gap-1"
+                >
+                  Select Time
                 </button>
               </div>
-            )}
+            </section>
 
-            {loading && (
-              <div className="flex flex-col items-center justify-center py-20">
-                <Loader2 className="w-8 h-8 text-[#22c55e] animate-spin mb-2" />
-                <p className="text-[10px] text-neutral-500 uppercase tracking-widest font-bold">Querying court schedule...</p>
+            {/* C. NEW BENTO-GRID FACILITIES SECTION */}
+            <section className="facilities-anchor w-full py-16 px-6 md:px-16 max-w-7xl mx-auto">
+              <div className="text-center max-w-2xl mx-auto mb-12">
+                <span className="text-xs font-bold uppercase tracking-widest text-[#FF7A29] bg-[#FF7A29]/10 px-3.5 py-1 rounded-full border border-[#FF7A29]/20 inline-block mb-3">
+                  Multi-Sport Destination
+                </span>
+                <h2 className="text-3xl md:text-4xl font-extrabold uppercase text-[#14181F] tracking-tight">
+                  Our Premier Facilities
+                </h2>
+                <p className="text-neutral-600 text-sm font-medium mt-2">
+                  Built for competitive athletes, sports enthusiasts, and fitness lovers in Kozhikode.
+                </p>
               </div>
+
+              {/* Bento Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                
+                {/* 1. Football Turf (Featured Large Card) */}
+                <div className="md:col-span-2 bg-[#14181F] text-white rounded-3xl p-8 relative overflow-hidden cosmos-shadow-dark flex flex-col justify-between min-h-[340px] group hover:border hover:border-[#FF7A29]/50 transition-all">
+                  <div className="absolute inset-0 opacity-40 pointer-events-none overflow-hidden">
+                    <img src="/turf_hero.jpg" alt="Football Turf Pitch" className="w-full h-full object-cover group-hover:scale-105 transition duration-700" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#14181F] via-[#14181F]/70 to-transparent"></div>
+                  </div>
+                  <div className="relative z-10 flex justify-between items-start">
+                    <span className="bg-[#FF7A29] text-black text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full">
+                      Primary Booking Arena
+                    </span>
+                    <span className="text-xs font-bold text-[#2FD9C4] bg-[#2FD9C4]/10 px-3 py-1 rounded-full border border-[#2FD9C4]/20">
+                      5-a-side / 7-a-side
+                    </span>
+                  </div>
+                  <div className="relative z-10 mt-16">
+                    <h3 className="text-2xl md:text-3xl font-extrabold uppercase tracking-tight text-white mb-2">
+                      FIFA-Grade Football Turf
+                    </h3>
+                    <p className="text-neutral-300 text-xs md:text-sm font-normal max-w-lg mb-6 leading-relaxed">
+                      Equipped with shock-absorbent turf, high-lumens LED floodlights for 24/7 night matches, and professional pitch demarcation.
+                    </p>
+                    <button
+                      onClick={() => { setCurrentTab('book'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                      className="px-6 py-3 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-lg inline-flex items-center gap-2"
+                    >
+                      Book Hourly Slot
+                    </button>
+                  </div>
+                </div>
+
+                {/* 2. Badminton Courts Card */}
+                <div className="bg-white rounded-3xl overflow-hidden border border-neutral-200 cosmos-shadow flex flex-col justify-between hover:shadow-xl transition-all group">
+                  <div className="relative h-44 overflow-hidden">
+                    <img src="/images/badminton_court_real.png" alt="Badminton Arena" className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>
+                    <span className="absolute bottom-3 left-3 text-[10px] font-bold text-white uppercase tracking-widest bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-md">
+                      Indoor Courts
+                    </span>
+                  </div>
+                  <div className="p-6 flex-1 flex flex-col justify-between">
+                    <div>
+                      <h3 className="text-xl font-bold uppercase text-[#14181F] tracking-tight mb-2">
+                        Badminton Arena
+                      </h3>
+                      <p className="text-neutral-600 text-xs leading-relaxed font-normal mb-4">
+                        Wooden and synthetic multi-court setups with glare-free lighting and climate control for practice &amp; tournaments.
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => { setCurrentTab('book'); setBookingSubTab('badminton'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                      className="w-full py-2.5 bg-[#14181F] hover:bg-black text-white text-xs font-bold uppercase tracking-wider rounded-xl transition"
+                    >
+                      Book Badminton Pass
+                    </button>
+                  </div>
+                </div>
+
+                {/* 3. Fitness Gym Card */}
+                <div className="bg-white rounded-3xl overflow-hidden border border-neutral-200 cosmos-shadow flex flex-col justify-between hover:shadow-xl transition-all group">
+                  <div className="relative h-44 overflow-hidden">
+                    <img src="/images/fitness_gym_real.jpg" alt="Cosmos Fitness Gym" className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>
+                    <span className="absolute bottom-3 left-3 text-[10px] font-bold text-white uppercase tracking-widest bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-md">
+                      Health &amp; Strength
+                    </span>
+                  </div>
+                  <div className="p-6 flex-1 flex flex-col justify-between">
+                    <div>
+                      <h3 className="text-xl font-bold uppercase text-[#14181F] tracking-tight mb-2">
+                        Cosmos Fitness Gym
+                      </h3>
+                      <p className="text-neutral-600 text-xs leading-relaxed font-normal mb-4">
+                        State-of-the-art strength training, HOIST equipment, free weights, and floor personal trainers.
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => { setCurrentTab('book'); setBookingSubTab('gym'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                      className="w-full py-2.5 bg-[#14181F] hover:bg-black text-white text-xs font-bold uppercase tracking-wider rounded-xl transition"
+                    >
+                      Book Gym Membership
+                    </button>
+                  </div>
+                </div>
+
+                {/* 4. Favrolls Cafe Card */}
+                <div className="md:col-span-2 bg-[#1E232C] text-white rounded-3xl p-6 md:p-8 border border-white/10 cosmos-shadow-dark flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden group">
+                  <div className="w-full md:w-1/2 h-48 md:h-full rounded-2xl overflow-hidden relative flex-shrink-0">
+                    <img src="/images/favrolls_cafe_real.jpg" alt="Favrolls Cafe" className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent"></div>
+                  </div>
+                  <div className="flex-1 flex flex-col justify-between">
+                    <div>
+                      <div className="inline-flex items-center gap-2 bg-[#FF7A29]/10 text-[#FF7A29] text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full mb-3 border border-[#FF7A29]/20">
+                        <Coffee className="w-3.5 h-3.5" /> On-site Sports Lounge
+                      </div>
+                      <h3 className="text-2xl font-bold uppercase tracking-tight text-white mb-2">
+                        Favrolls Cafe & Refreshment Hub
+                      </h3>
+                      <p className="text-neutral-300 text-xs md:text-sm font-normal leading-relaxed mb-4">
+                        Fuel up before or after your match with fresh juices, protein shakes, specialty coffee, and snacks right inside the venue.
+                      </p>
+                    </div>
+                    <div className="bg-[#14181F] p-3 rounded-xl border border-white/10 inline-flex items-center gap-4">
+                      <span className="text-xs text-neutral-400 font-medium">Open Daily: <strong className="text-[#2FD9C4]">6:00 AM - 11:30 PM</strong></span>
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+            </section>
+
+            {/* D. WHY CHOOSE COSMOS SPORTS CITY (Moved Below Facilities Grid) */}
+            <section className="w-full bg-[#14181F] text-white py-16 px-6 md:px-16 border-t border-white/10">
+              <div className="max-w-7xl mx-auto">
+                <div className="text-center max-w-xl mx-auto mb-12">
+                  <span className="text-xs font-bold uppercase tracking-widest text-[#2FD9C4] bg-[#2FD9C4]/10 px-3 py-1 rounded-full border border-[#2FD9C4]/20">
+                    The Multi-Sport Advantage
+                  </span>
+                  <h2 className="text-3xl font-extrabold uppercase text-white tracking-tight mt-3">
+                    Why Play At Cosmos Sports City
+                  </h2>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                  {[
+                    { icon: ShieldCheck, color: 'text-[#FF7A29]', title: '30+ Years Heritage', desc: 'Part of Cosmos Sports Group established in 1990 across Kozhikode and Dubai.' },
+                    { icon: Zap, color: 'text-[#2FD9C4]', title: 'Instant Online Hold', desc: 'Atomic slot reservation system locking your game time instantly with zero double-booking.' },
+                    { icon: CheckCircle2, color: 'text-emerald-400', title: 'Clean Lockers & Showers', desc: 'Hygienic changing rooms, hot showers, and dedicated lockable storage for players.' },
+                    { icon: MapPin, color: 'text-amber-400', title: 'Malaparamba Location', desc: 'Located centrally in Kozhikode with expansive paved parking for cars & bikes.' }
+                  ].map((item, idx) => {
+                    const IconComp = item.icon;
+                    return (
+                      <div key={idx} className="bg-[#1E232C] border border-white/10 rounded-2xl p-6 hover:border-white/30 transition">
+                        <IconComp className={`w-8 h-8 ${item.color} mb-4`} />
+                        <h4 className="text-lg font-bold text-white uppercase tracking-tight mb-2">{item.title}</h4>
+                        <p className="text-neutral-400 text-xs leading-relaxed">{item.desc}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            {/* E. MEMBERSHIP PROGRAMS TEASER SECTION */}
+            <section className="w-full py-16 px-6 md:px-16 max-w-7xl mx-auto">
+              <div className="bg-gradient-to-br from-[#14181F] to-[#1E232C] text-white rounded-3xl p-8 md:p-12 shadow-2xl relative overflow-hidden border border-white/15">
+                <div className="absolute -right-16 -bottom-16 w-80 h-80 bg-[#FF7A29]/10 rounded-full blur-3xl pointer-events-none"></div>
+                <div className="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-8">
+                  <div className="max-w-2xl">
+                    <span className="text-xs font-bold uppercase tracking-widest text-[#FF7A29] bg-[#FF7A29]/10 px-3 py-1 rounded-full border border-[#FF7A29]/20 inline-block mb-3">
+                      Exclusive Pass Offerings
+                    </span>
+                    <h2 className="text-3xl md:text-4xl font-extrabold uppercase text-white tracking-tight mb-3">
+                      Monthly Membership Programs
+                    </h2>
+                    <p className="text-neutral-300 text-sm leading-relaxed mb-6 font-normal">
+                      Regular player at Cosmos Sports City? Unlock discounted monthly access passes for Badminton Courts, Fitness Gym, and priority Football Turf bookings.
+                    </p>
+                    <div className="flex flex-wrap gap-4 text-xs text-neutral-300 font-medium">
+                      <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-[#2FD9C4]" /> All-Access Gym Pass</span>
+                      <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-[#2FD9C4]" /> Badminton Monthly Membership</span>
+                      <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-[#2FD9C4]" /> Priority Slot Reservations</span>
+                    </div>
+                  </div>
+
+                  <div className="w-full lg:w-auto flex flex-col sm:flex-row gap-4">
+                    <button
+                      onClick={() => setMembershipModalOpen(true)}
+                      className="px-8 py-4 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-lg text-center"
+                    >
+                      Ask About Memberships
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* F. CORPORATE & TEAM BUILDING EVENTS SECTION */}
+            <section className="w-full py-12 px-6 md:px-16 max-w-7xl mx-auto border-t border-neutral-200">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-widest text-[#14181F] bg-[#14181F]/5 px-3 py-1 rounded-full border border-neutral-300 inline-block mb-3">
+                    Corporate Sports Days
+                  </span>
+                  <h2 className="text-3xl font-extrabold uppercase text-[#14181F] tracking-tight mb-4">
+                    Host Tournaments &amp; Corporate Events
+                  </h2>
+                  <p className="text-neutral-600 text-sm leading-relaxed mb-6">
+                    Cosmos Sports City hosts corporate football leagues, company sports days, and badminton tournaments with full venue reservations, catering by Favrolls Cafe, and professional refereeing.
+                  </p>
+                  <button
+                    onClick={() => setCorporateModalOpen(true)}
+                    className="px-8 py-3.5 bg-[#14181F] hover:bg-black text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition inline-flex items-center gap-2"
+                  >
+                    <Users className="w-4 h-4 text-[#2FD9C4]" /> Inquire for Corporate Events
+                  </button>
+                </div>
+                <div className="bg-[#1E232C] text-white p-6 rounded-3xl border border-white/10 cosmos-shadow">
+                  <h4 className="text-sm font-bold uppercase tracking-wider text-[#FF7A29] mb-4">Event Package Highlights</h4>
+                  <ul className="space-y-3 text-xs text-neutral-300">
+                    <li className="flex items-start gap-2">
+                      <span className="text-[#2FD9C4] font-bold">✓</span> Exclusive multi-court facility booking (Turf + Badminton)
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="text-[#2FD9C4] font-bold">✓</span> On-site tournament scoring, referee support, and trophies
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="text-[#2FD9C4] font-bold">✓</span> Custom catering &amp; hydration stations powered by Favrolls Cafe
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="text-[#2FD9C4] font-bold">✓</span> Ample parking for 50+ vehicles in Malaparamba
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </section>
+
+            {/* G. PHOTO GALLERY SECTION */}
+            <section className="gallery-anchor w-full py-16 bg-[#14181F] text-white px-6 md:px-16 border-t border-white/10 overflow-hidden">
+              <div className="max-w-7xl mx-auto">
+                <div className="text-center max-w-xl mx-auto mb-6">
+                  <span className="text-xs font-bold uppercase tracking-widest text-[#FF7A29]">Interactive 3D Tour</span>
+                  <h2 className="text-3xl sm:text-4xl font-black uppercase tracking-tight text-white mt-1">Facility Gallery</h2>
+                  <p className="text-xs text-neutral-400 font-medium mt-2">
+                    Drag horizontally or scroll to rotate through our multi-sport arena &amp; fitness club
+                  </p>
+                </div>
+
+                <div style={{ height: '520px', position: 'relative' }} className="w-full">
+                  <CircularGallery
+                    bend={0}
+                    textColor="#2FD9C4"
+                    borderRadius={0.06}
+                    scrollSpeed={2.5}
+                    scrollEase={0.04}
+                    items={[
+                      { image: '/turf_hero.jpg', text: 'FIFA Football Turf' },
+                      { image: '/images/badminton_court_real.png', text: 'Badminton Courts' },
+                      { image: '/images/fitness_gym_real.jpg', text: 'Cosmos Fitness Gym' },
+                      { image: '/images/favrolls_cafe_real.jpg', text: 'Favrolls Cafe Lounge' },
+                      { image: 'https://images.unsplash.com/photo-1517838277536-f5f99be501cd?auto=format&fit=crop&w=800&q=80', text: 'Strength & Conditioning' },
+                      { image: '/images/corporate_tournament.jpg', text: 'Corporate Tournaments' }
+                    ]}
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* H. REVIEWS & TESTIMONIALS SECTION */}
+            {reviewsData && reviewsData.reviews && Array.isArray(reviewsData.reviews) && reviewsData.reviews.length > 0 && (
+              <section className="w-full py-16 px-6 md:px-16 bg-white border-t border-neutral-200 text-[#14181F]">
+                <div className="max-w-7xl mx-auto text-center">
+                  <div className="flex flex-col sm:flex-row justify-between items-center mb-10 gap-4">
+                    <div className="text-left">
+                      <span className="text-xs font-bold text-neutral-500 uppercase tracking-widest block mb-1">
+                        Verified Google Social Proof
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-3xl font-black text-[#14181F]">{reviewsData.rating || 4.2}</span>
+                        <span className="text-amber-500 text-lg font-black">★★★★★</span>
+                        <span className="text-xs text-neutral-600 font-bold uppercase">
+                          ({reviewsData.total_ratings || 523} Google Reviews)
+                        </span>
+                      </div>
+                    </div>
+                    <a
+                      href="https://maps.google.com/?q=Cosmos+Sports+City+Malaparamba+Kozhikode"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-5 py-2.5 border border-[#14181F] text-[#14181F] hover:bg-[#14181F] hover:text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition"
+                    >
+                      View on Google Maps
+                    </a>
+                  </div>
+
+                  <div className="w-full flex justify-center py-6 overflow-hidden min-h-[260px]">
+                    <BounceCards
+                      cards={reviewsData.reviews.slice(0, 5).map((r, idx) => (
+                        <div key={idx} className="w-full h-full flex flex-col justify-between p-5 text-left select-none bg-[#14181F] text-white rounded-2xl border border-white/10">
+                          <div>
+                            <div className="flex items-center justify-between mb-2">
+                              <span className="text-xs font-bold text-white uppercase truncate max-w-[140px]">
+                                {r.author_name}
+                              </span>
+                              <span className="text-amber-400 text-xs">
+                                {"★".repeat(Math.round(r.rating || 5))}
+                              </span>
+                            </div>
+                            <p className="text-xs text-neutral-300 font-normal leading-relaxed line-clamp-4">
+                              "{r.text}"
+                            </p>
+                          </div>
+                          <span className="text-[10px] text-neutral-400 font-semibold uppercase block mt-2">
+                            {r.relative_time_description}
+                          </span>
+                        </div>
+                      ))}
+                      containerWidth={340}
+                      containerHeight={230}
+                      animationDelay={0.2}
+                      animationStagger={0.06}
+                      enableHover={true}
+                    />
+                  </div>
+                </div>
+              </section>
             )}
 
-            {!loading && !error && activeSlots.length > 0 && (
-              <div className="grid grid-cols-2 gap-3 max-h-[55vh] overflow-y-auto pr-1 no-scrollbar pb-6">
-                {activeSlots.map((slot) => {
-                  const isBooked = slot.status === 'booked' || slot.status === 'blocked';
-                  const isHeldByOthers = slot.status === 'held' && slot.held_by_user_id !== user?.id;
-                  const isHeldByMe = slot.status === 'held' && slot.held_by_user_id === user?.id;
-                  const isDisabled = isBooked || isHeldByOthers;
+            {/* I. LOCATION & CONTACT DETAILS */}
+            <section className="w-full py-16 px-6 md:px-16 bg-[#14181F] text-white border-t border-white/10">
+              <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+                <div>
+                  <span className="text-xs font-bold text-[#FF7A29] uppercase tracking-widest block mb-2">Venue Location</span>
+                  <h2 className="text-3xl font-extrabold uppercase tracking-tight text-white mb-4">Visit Cosmos Sports City</h2>
+                  <p className="text-neutral-400 text-xs md:text-sm leading-relaxed mb-6">
+                    Situated at Malaparamba junction, Kozhikode. Easily accessible with dedicated parking facilities for players, members, and event guests.
+                  </p>
+                  
+                  <div className="space-y-3 text-xs text-neutral-300">
+                    <div className="flex items-center gap-3">
+                      <MapPin className="w-4 h-4 text-[#FF7A29]" />
+                      <span>Cosmos Sports City, Malaparamba, Kozhikode, Kerala 673009</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Clock className="w-4 h-4 text-[#2FD9C4]" />
+                      <span>Open 24 Hours • 7 Days a Week</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Phone className="w-4 h-4 text-emerald-400" />
+                      <span>Helpline: +91 98765 43210</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="h-[280px] rounded-3xl overflow-hidden border border-white/15 shadow-2xl">
+                  <iframe
+                    title="Cosmos Sports City Location Map"
+                    width="100%"
+                    height="100%"
+                    style={{ border: 0 }}
+                    loading="lazy"
+                    allowFullScreen
+                    src="https://maps.google.com/maps?q=Cosmos+Sports+City+Malaparamba+Kozhikode&t=&z=15&ie=UTF8&iwloc=&output=embed"
+                  ></iframe>
+                </div>
+              </div>
+            </section>
+
+          </main>
+        )}
+
+      {/* 2. BOOK TAB */}
+      {currentTab === 'book' && (
+        <main className="flex-1 w-full flex flex-col px-4 md:px-12 py-8 max-w-6xl mx-auto text-[#14181F]">
+          
+          {/* Sub-Tab Sport Selector Bar */}
+          <div className="flex items-center gap-2 mb-8 overflow-x-auto no-scrollbar pb-2">
+            {[
+              { id: 'turf', label: '1. Football Turf', icon: Zap },
+              { id: 'badminton', label: '2. Badminton', icon: ShieldCheck },
+              { id: 'gym', label: '3. Gym', icon: Dumbbell },
+              { id: 'events', label: '4. Events & Corporate', icon: Trophy }
+            ].map(sub => (
+              <button
+                key={sub.id}
+                onClick={() => setBookingSubTab(sub.id)}
+                className={`px-5 py-3 rounded-2xl font-extrabold text-xs uppercase tracking-wider transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
+                  bookingSubTab === sub.id
+                    ? 'bg-[#14181F] text-white shadow-lg border border-[#FF7A29]'
+                    : 'bg-white text-neutral-600 border border-neutral-200 hover:bg-neutral-50 hover:text-black'
+                }`}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
+
+          {/* 1. FOOTBALL TURF SUB-TAB */}
+          {bookingSubTab === 'turf' && (
+            <div className="space-y-8 animate-fade-scale">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-widest text-[#FF7A29] bg-[#FF7A29]/10 px-3 py-1 rounded-full border border-[#FF7A29]/20">
+                    Football Turf Schedule
+                  </span>
+                  <h2 className="text-2xl md:text-3xl font-extrabold uppercase tracking-tight text-[#14181F] mt-2">
+                    Select Game Date
+                  </h2>
+                </div>
+                <span className="text-xs text-neutral-500 font-medium mt-1 sm:mt-0">
+                  1-Hour Slots • 10-Min Reserved Lock
+                </span>
+              </div>
+
+              {/* Horizontal Date Picker */}
+              <div className="flex gap-3 overflow-x-auto pb-3 no-scrollbar scroll-smooth">
+                {dates.map((dateObj, idx) => {
+                  const dateStr = toLocalDateString(dateObj);
+                  const isSelected = selectedDate === dateStr;
+                  const isToday = idx === 0;
+                  
+                  const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
+                  const dayNum = dateObj.getDate();
+                  const monthName = dateObj.toLocaleDateString('en-US', { month: 'short' });
 
                   return (
                     <button
-                      id={slot.id}
-                      key={slot.id}
-                      onClick={() => handleOpenBooking(slot)}
-                      disabled={isDisabled}
-                      className={`p-3 border flex flex-col text-left transition relative rounded-none ${
-                        isDisabled
-                          ? 'bg-neutral-950 border-neutral-900 text-neutral-600 cursor-not-allowed select-none'
-                          : isHeldByMe
-                            ? 'bg-neutral-900/60 border-[#22c55e] hover:border-[#22c55e] active:scale-[0.97]'
-                            : 'bg-neutral-900/40 border-neutral-800 hover:border-[#22c55e] active:scale-[0.97] hover:bg-[#22c55e]/[0.02]'
+                      key={dateStr}
+                      onClick={() => setSelectedDate(dateStr)}
+                      className={`flex-shrink-0 flex flex-col items-center justify-center w-20 h-22 rounded-2xl border transition-all duration-200 ${
+                        isSelected
+                          ? 'bg-[#FF7A29] border-[#FF7A29] text-black font-extrabold shadow-lg scale-105'
+                          : 'bg-white border-neutral-200 text-neutral-600 hover:border-[#FF7A29]/40 hover:text-black'
                       }`}
                     >
-                      <span className={`text-[9px] font-bold px-2 py-0.5 self-start mb-3 border ${
-                        isDisabled 
-                          ? 'bg-neutral-950 border-neutral-900 text-neutral-700' 
-                          : 'bg-neutral-900 border-[#22c55e]/20 text-[#22c55e]'
-                      }`}>
-                        ₹{slot.price}
+                      <span className="text-[10px] uppercase font-bold tracking-wider opacity-90">
+                        {isToday ? 'Today' : dayName}
                       </span>
-                      
-                      <span className={`text-base font-black leading-none ${
-                        isDisabled ? 'text-neutral-600' : 'text-white'
-                      }`}>
-                        {formatTime12h(slot.start_time)}
+                      <span className="text-xl font-black tracking-tight leading-none my-1">
+                        {dayNum}
                       </span>
-                      <span className={`text-[10px] font-bold mt-1 ${
-                        isDisabled ? 'text-neutral-700' : 'text-neutral-400'
-                      }`}>
-                        to {formatTime12h(slot.end_time)}
+                      <span className="text-[9px] uppercase font-semibold opacity-80">
+                        {monthName}
                       </span>
-
-                      {isBooked && (
-                        <span className="absolute top-3 right-3 text-[9px] uppercase font-bold tracking-wider text-neutral-600">
-                          Booked
-                        </span>
-                      )}
-                      {isHeldByOthers && (
-                        <span className="absolute top-3 right-3 text-[9px] uppercase font-bold tracking-wider text-neutral-600">
-                          Held
-                        </span>
-                      )}
-                      {isHeldByMe && (
-                        <span className="absolute top-3 right-3 text-[9px] uppercase font-bold tracking-wider text-[#22c55e] animate-pulse">
-                          Your Hold
-                        </span>
-                      )}
                     </button>
                   );
                 })}
               </div>
-            )}
-          </div>
-        </main>
-      )}
 
-      {/* 3. PASSES TAB */}
-      {currentTab === 'passes' && (
-        <main className="flex-1 w-full flex flex-col px-6">
-          {!user ? (
-            <div className="border border-neutral-900 bg-neutral-950/20 p-8 text-center mt-4">
-              <Lock className="w-8 h-8 text-neutral-700 mx-auto mb-2" />
-              <p className="text-xs font-bold text-neutral-400 mb-1 uppercase tracking-wider">Authentication Required</p>
-              <p className="text-[10px] text-neutral-500 max-w-[200px] mx-auto mb-6">
-                Please log in from the Profile tab to view your booked passes.
-              </p>
-              <button
-                onClick={() => setCurrentTab('profile')}
-                className="w-full py-3 bg-[#22c55e] text-black font-extrabold text-xs uppercase tracking-wider rounded-none"
-              >
-                Go to Profile
-              </button>
-            </div>
-          ) : confirmedBooking ? (
-            <div className="animate-in fade-in zoom-in-95 duration-200">
-              <div className="flex flex-col items-center text-center">
-                <div className="w-12 h-12 bg-[#22c55e]/10 flex items-center justify-center border border-[#22c55e]/30 mb-4">
-                  <CheckCircle className="w-7 h-7 text-[#22c55e]" />
-                </div>
-                <h2 className="text-xl font-black text-white tracking-tight uppercase mb-1">
-                  Confirmed!
-                </h2>
-                <p className="text-neutral-500 text-[9px] font-bold uppercase tracking-wider mb-5">
-                  Slot details and reference receipt
-                </p>
-
-                <div className="w-full relative bg-neutral-950 border border-[#22c55e]/30 p-5 text-left mb-6 shadow-xl">
-                  <div className="border-b border-dashed border-neutral-800 pb-4 mb-4">
-                    <span className="text-[9px] font-bold text-[#22c55e] uppercase tracking-widest">
-                      Golden Arm Turf
-                    </span>
-                    <h3 className="text-base font-black text-white mt-1 uppercase">
-                      Court booking voucher
+              <div className="flex-1 bg-white border border-neutral-200 rounded-3xl p-6 md:p-8 cosmos-shadow">
+                <div className="flex justify-between items-center mb-6 border-b border-neutral-100 pb-4">
+                  <div>
+                    <h3 className="text-lg font-extrabold uppercase tracking-tight text-[#14181F]">
+                      Available Time Slots ({formatDateDisplayShort(selectedDate)})
                     </h3>
-                    <span className="text-[9px] text-neutral-600 block mt-1 font-mono uppercase">
-                      REF: {confirmedBooking.id.substring(0, 8).toUpperCase()}
+                    <p className="text-xs text-neutral-500 font-medium">Select a slot to hold and proceed to instant payment</p>
+                  </div>
+                  {activeSlots.length > 0 && (
+                    <span className="text-xs font-bold text-[#FF7A29] bg-[#FF7A29]/10 px-3.5 py-1.5 rounded-full border border-[#FF7A29]/20">
+                      {activeSlots.filter(s => s.status === 'available').length} Open Slots
                     </span>
+                  )}
+                </div>
+
+                {error && (
+                  <div className="border border-red-200 bg-red-50 p-6 rounded-2xl text-center mb-6">
+                    <AlertTriangle className="w-8 h-8 text-red-500 mx-auto mb-2" />
+                    <p className="text-xs text-neutral-800 font-bold mb-4">{error}</p>
+                    <button 
+                      onClick={() => fetchSlots(selectedDate)}
+                      className="px-5 py-2.5 bg-red-600 text-white rounded-xl text-xs font-bold hover:bg-red-700 transition"
+                    >
+                      Retry Loading Slots
+                    </button>
+                  </div>
+                )}
+
+                {!loading && !error && activeSlots.length === 0 && (
+                  <div className="border border-neutral-200 bg-neutral-50 p-8 rounded-2xl text-center mb-6 flex flex-col items-center">
+                    <Calendar className="w-12 h-12 text-neutral-400 mb-3" />
+                    <p className="text-sm font-bold text-[#14181F] mb-1 uppercase tracking-wider">No Slots Available For Selected Date</p>
+                    <p className="text-xs text-neutral-500 mb-6 max-w-sm">
+                      Hourly booking slots have not been generated for {formatDateDisplayShort(selectedDate)}.
+                    </p>
+                    <button
+                      onClick={handleQuickSeed}
+                      disabled={seeding}
+                      className="px-8 py-3.5 bg-[#FF7A29] text-black hover:bg-[#ff8a42] text-xs font-extrabold uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 transition disabled:opacity-50 shadow-md"
+                    >
+                      {seeding ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" /> Generating 24-Hour Slots...
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="w-4 h-4" /> Auto-Generate 24-Hour Slots
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+
+                {loading && (
+                  <div className="flex flex-col items-center justify-center py-20">
+                    <Loader2 className="w-10 h-10 text-[#FF7A29] animate-spin mb-3" />
+                    <p className="text-xs text-neutral-500 uppercase tracking-widest font-bold">Querying pitch schedule...</p>
+                  </div>
+                )}
+
+                {!loading && !error && activeSlots.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5 max-h-[60vh] overflow-y-auto pr-1 no-scrollbar pb-6">
+                    {activeSlots.map((slot) => {
+                      const isBooked = slot.status === 'booked' || slot.status === 'blocked';
+                      const isHeldByOthers = slot.status === 'held' && slot.held_by_user_id !== user?.id;
+                      const isHeldByMe = slot.status === 'held' && slot.held_by_user_id === user?.id;
+                      const isDisabled = isBooked || isHeldByOthers;
+
+                      return (
+                        <button
+                          id={slot.id}
+                          key={slot.id}
+                          onClick={() => handleOpenBooking(slot)}
+                          disabled={isDisabled}
+                          className={`p-4 rounded-2xl border flex flex-col text-left slot-tap-feedback relative transition-all ${
+                            isDisabled
+                              ? 'bg-[#1E232C] border-transparent text-neutral-500 cursor-not-allowed select-none'
+                              : isHeldByMe
+                                ? 'bg-[#14181F] border-[#2FD9C4] text-white shadow-lg'
+                                : 'bg-white border-neutral-200 text-[#14181F] hover:border-[#FF7A29] hover:shadow-md'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between mb-3 w-full">
+                            <span className={`text-[11px] font-black px-2.5 py-0.5 rounded-full ${
+                              isDisabled 
+                                ? 'bg-neutral-800 text-neutral-400' 
+                                : 'bg-[#FF7A29]/10 text-[#FF7A29] border border-[#FF7A29]/30'
+                            }`}>
+                              ₹{slot.price}
+                            </span>
+
+                            {isBooked && (
+                              <span className="text-[10px] uppercase font-bold text-neutral-500">
+                                Booked
+                              </span>
+                            )}
+                            {isHeldByOthers && (
+                              <span className="text-[10px] uppercase font-bold text-neutral-500">
+                                Held
+                              </span>
+                            )}
+                            {isHeldByMe && (
+                              <span className="text-[10px] uppercase font-bold text-[#2FD9C4] animate-pulse">
+                                Your Hold
+                              </span>
+                            )}
+                          </div>
+                          
+                          <span className={`text-base font-extrabold tracking-tight ${
+                            isDisabled ? 'text-neutral-500' : 'text-[#14181F]'
+                          }`}>
+                            {formatTime12h(slot.start_time)}
+                          </span>
+                          <span className={`text-xs font-semibold mt-0.5 ${
+                            isDisabled ? 'text-neutral-600' : 'text-neutral-500'
+                          }`}>
+                            to {formatTime12h(slot.end_time)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 2. BADMINTON SUB-TAB */}
+          {bookingSubTab === 'badminton' && (
+            <div className="space-y-8 animate-fade-scale">
+              <div className="bg-[#14181F] text-white rounded-3xl p-8 cosmos-shadow-dark relative overflow-hidden">
+                <div className="relative z-10 max-w-2xl">
+                  <span className="text-xs font-bold uppercase tracking-widest text-[#2FD9C4] bg-[#2FD9C4]/10 px-3.5 py-1 rounded-full border border-[#2FD9C4]/30 inline-block mb-3">
+                    Badminton Arena
+                  </span>
+                  <h2 className="text-3xl font-extrabold uppercase tracking-tight text-white mb-2">
+                    Wooden &amp; Synthetic Badminton Courts
+                  </h2>
+                  <p className="text-neutral-300 text-sm font-normal leading-relaxed">
+                    Book guest spot passes, court hours, or join our official Monday to Friday Monthly Badminton Coaching.
+                  </p>
+                </div>
+              </div>
+
+              {/* Spot Booking / Guest Play Section (Image 1 Reference) */}
+              <div className="space-y-4">
+                <h3 className="text-lg font-extrabold uppercase tracking-tight text-[#14181F] flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-[#FF7A29]" /> Guest Play (Spot Booking)
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  
+                  {/* Per Head Guest Play */}
+                  <div className="bg-white border border-neutral-200 rounded-3xl p-6 cosmos-shadow hover:border-[#FF7A29] transition flex flex-col justify-between">
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-[#FF7A29] bg-[#FF7A29]/10 px-3 py-1 rounded-full border border-[#FF7A29]/20 inline-block mb-3">
+                        Guest Spot Pass
+                      </span>
+                      <h4 className="text-xl font-extrabold text-[#14181F] uppercase mb-1">Per Head Entry</h4>
+                      <p className="text-xs text-neutral-500 font-medium mb-4">Single player guest spot pass for open court access</p>
+                      <div className="text-3xl font-black text-[#14181F] mb-4">
+                        ₹200 <span className="text-xs font-semibold text-neutral-500">/ per head</span>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setServiceModal({
+                        category: 'badminton',
+                        type: 'badminton_guest',
+                        title: 'Badminton Guest Spot Pass',
+                        subtitle: 'Single Player Guest Entry Pass',
+                        price: 200,
+                        priceDetails: '₹200 / per head spot booking'
+                      })}
+                      className="w-full py-3 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-md cursor-pointer"
+                    >
+                      Book Guest Spot Pass
+                    </button>
                   </div>
 
-                  <div className="space-y-3.5 text-xs">
+                  {/* Day Court Hour */}
+                  <div className="bg-white border border-neutral-200 rounded-3xl p-6 cosmos-shadow hover:border-[#2FD9C4] transition flex flex-col justify-between">
                     <div>
-                      <span className="text-[9px] uppercase font-bold tracking-wider text-neutral-500 block">Date</span>
-                      <span className="font-bold text-white mt-0.5 block">
-                        {formatDateDisplayLong(confirmedBooking.slot.date)}
+                      <span className="text-[10px] font-black uppercase tracking-wider text-[#2FD9C4] bg-[#2FD9C4]/10 px-3 py-1 rounded-full border border-[#2FD9C4]/30 inline-block mb-3">
+                        Day Slot (6 AM - 5 PM)
                       </span>
+                      <h4 className="text-xl font-extrabold text-[#14181F] uppercase mb-1">Court Hourly Rate</h4>
+                      <p className="text-xs text-neutral-500 font-medium mb-4">Full court reservation during daytime hours</p>
+                      <div className="text-3xl font-black text-[#14181F] mb-4">
+                        ₹400 <span className="text-xs font-semibold text-neutral-500">/ hour</span>
+                      </div>
                     </div>
+                    <button
+                      onClick={() => setServiceModal({
+                        category: 'badminton',
+                        type: 'badminton_court_day',
+                        title: 'Badminton Court Pass (6 AM - 5 PM)',
+                        subtitle: 'Daytime Full Court Reservation',
+                        price: 400,
+                        priceDetails: '₹400 / hour (Daytime Slot)'
+                      })}
+                      className="w-full py-3 bg-[#14181F] hover:bg-[#1E232C] text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-md cursor-pointer"
+                    >
+                      Reserve Day Court
+                    </button>
+                  </div>
 
+                  {/* Peak Court Hour */}
+                  <div className="bg-white border border-neutral-200 rounded-3xl p-6 cosmos-shadow hover:border-[#FF7A29] transition flex flex-col justify-between">
                     <div>
-                      <span className="text-[9px] uppercase font-bold tracking-wider text-neutral-500 block">Time Duration</span>
-                      <span className="font-bold text-[#22c55e] mt-0.5 block">
-                        {formatTime12h(confirmedBooking.slot.start_time)} - {formatTime12h(confirmedBooking.slot.end_time)}
+                      <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/30 inline-block mb-3">
+                        Peak Slot (5 PM - 11 PM)
                       </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <span className="text-[9px] uppercase font-bold tracking-wider text-neutral-500 block">Customer</span>
-                        <span className="font-bold text-white mt-0.5 block truncate">
-                          {confirmedBooking.customer_name}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-[9px] uppercase font-bold tracking-wider text-neutral-500 block">Total Court Price</span>
-                        <span className="font-bold text-white mt-0.5 block">
-                          ₹{confirmedBooking.total_amount || confirmedBooking.slot.price}
-                        </span>
+                      <h4 className="text-xl font-extrabold text-[#14181F] uppercase mb-1">Peak Evening Court</h4>
+                      <p className="text-xs text-neutral-500 font-medium mb-4">Prime evening lights full court reservation</p>
+                      <div className="text-3xl font-black text-[#14181F] mb-4">
+                        ₹500 <span className="text-xs font-semibold text-neutral-500">/ hour</span>
                       </div>
                     </div>
+                    <button
+                      onClick={() => setServiceModal({
+                        category: 'badminton',
+                        type: 'badminton_court_peak',
+                        title: 'Badminton Court Pass (5 PM - 11 PM)',
+                        subtitle: 'Peak Evening Full Court Reservation',
+                        price: 500,
+                        priceDetails: '₹500 / hour (Peak Evening Slot)'
+                      })}
+                      className="w-full py-3 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-md cursor-pointer"
+                    >
+                      Reserve Peak Court
+                    </button>
+                  </div>
 
-                    <div className="grid grid-cols-2 gap-4 pt-1.5">
-                      <div>
-                        <span className="text-[9px] uppercase font-bold tracking-wider text-neutral-500 block">Paid (Online Advance)</span>
-                        <span className="font-bold text-[#22c55e] mt-0.5 block">
-                          ₹{confirmedBooking.advance_paid_amount}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-[9px] uppercase font-bold tracking-wider text-neutral-500 block">Due at Venue</span>
-                        <span className="font-bold text-amber-500 mt-0.5 block">
-                          ₹{confirmedBooking.balance_amount}
-                        </span>
-                      </div>
-                    </div>
+                </div>
+              </div>
 
-                    <div className="p-3 bg-[#22c55e]/5 border border-[#22c55e]/15 text-[10px] text-neutral-400 font-bold uppercase tracking-wide">
-                      Please pay the remaining ₹{confirmedBooking.balance_amount} at the venue
-                    </div>
+              {/* Badminton Monthly Memberships Section */}
+              <div className="space-y-4 pt-4 border-t border-neutral-200">
+                <div className="flex justify-between items-center">
+                  <h3 className="text-lg font-extrabold uppercase tracking-tight text-[#14181F] flex items-center gap-2">
+                    <Star className="w-5 h-5 text-[#FF7A29]" /> Badminton Monthly Memberships
+                  </h3>
+                  <span className="text-xs text-neutral-500 font-medium">Regular monthly play pass &amp; dual combo pass</span>
+                </div>
 
-                    <div className="p-3 bg-red-950/10 border border-red-950/30 text-[9px] text-neutral-500 font-bold uppercase tracking-wide leading-normal">
-                      All bookings are final. Advance payments are non-refundable once a slot is confirmed.
-                    </div>
-
-                    <div className="pt-2.5 border-t border-neutral-900">
-                      <span className="text-[9px] uppercase font-bold tracking-wider text-neutral-500 block">Phone</span>
-                      <span className="font-bold text-neutral-400 mt-0.5 block">
-                        {confirmedBooking.customer_phone}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Badminton Only Membership - ₹1,000 */}
+                  <div className="bg-white border border-neutral-200 rounded-3xl p-6 cosmos-shadow hover:border-[#FF7A29] transition flex flex-col justify-between">
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-[#FF7A29] bg-[#FF7A29]/10 px-3 py-1 rounded-full border border-[#FF7A29]/20 inline-block mb-3">
+                        Monthly Membership
                       </span>
+                      <h4 className="text-xl font-extrabold text-[#14181F] uppercase mb-1">Badminton Regular Pass</h4>
+                      <p className="text-xs text-neutral-500 font-medium mb-4">Unlimited monthly court access during member hours &amp; priority booking slot holding</p>
+                      <div className="text-3xl font-black text-[#14181F] mb-4">
+                        ₹1,000 <span className="text-xs font-semibold text-neutral-500">/ month</span>
+                      </div>
                     </div>
+                    <button
+                      onClick={() => setServiceModal({
+                        category: 'badminton',
+                        type: 'badminton_membership',
+                        title: 'Badminton Monthly Membership',
+                        subtitle: 'Unlimited Monthly Badminton Court Pass',
+                        price: 1000,
+                        priceDetails: '₹1,000 / month (Badminton Membership)'
+                      })}
+                      className="w-full py-3.5 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-md cursor-pointer"
+                    >
+                      Join Badminton Membership
+                    </button>
+                  </div>
+
+                  {/* Combo Gym + Badminton Membership - ₹2,000 */}
+                  <div className="bg-gradient-to-br from-[#14181F] to-[#1E232C] text-white border-2 border-[#2FD9C4] rounded-3xl p-6 shadow-xl flex flex-col justify-between relative overflow-hidden">
+                    <div className="absolute top-3 right-3 bg-[#2FD9C4] text-black text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full">
+                      Save ₹500
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-[#2FD9C4] bg-[#2FD9C4]/10 px-3 py-1 rounded-full border border-[#2FD9C4]/30 inline-block mb-3">
+                        Super Combo Pass
+                      </span>
+                      <h4 className="text-xl font-extrabold text-white uppercase mb-1">Gym + Badminton Combo</h4>
+                      <p className="text-xs text-neutral-300 font-medium mb-4">Full 30-day monthly access to both Cosmos Fitness Gym AND Badminton Courts</p>
+                      <div className="text-3xl font-black text-[#2FD9C4] mb-4">
+                        ₹2,000 <span className="text-xs font-semibold text-neutral-400">/ month</span>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setServiceModal({
+                        category: 'combo',
+                        type: 'combo_membership',
+                        title: 'Gym + Badminton Combo Membership',
+                        subtitle: 'Full Access to Gym Floor & Badminton Courts',
+                        price: 2000,
+                        priceDetails: '₹2,000 / month (Dual Gym & Badminton Membership)'
+                      })}
+                      className="w-full py-3.5 bg-[#2FD9C4] hover:bg-[#4fe5d3] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-md cursor-pointer"
+                    >
+                      Join Combo Membership
+                    </button>
                   </div>
                 </div>
               </div>
 
+              {/* Badminton Coaching Section */}
+              <div className="bg-gradient-to-r from-[#14181F] to-[#1E232C] text-white rounded-3xl p-8 border border-white/15 shadow-xl">
+                <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+                  <div>
+                    <span className="text-xs font-extrabold uppercase tracking-widest text-[#FF7A29] bg-[#FF7A29]/10 px-3 py-1 rounded-full border border-[#FF7A29]/30 inline-block mb-3">
+                      Official Training Academy
+                    </span>
+                    <h3 className="text-2xl font-extrabold uppercase tracking-tight text-white mb-2">
+                      Badminton Coaching Program
+                    </h3>
+                    <p className="text-xs text-neutral-300 font-medium max-w-xl leading-relaxed">
+                      Professional coaching for players of all levels. Includes footwork drills, smash technique, endurance conditioning, and competitive matches.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-4 mt-4 text-xs font-semibold text-[#2FD9C4]">
+                      <span className="flex items-center gap-1.5"><Calendar className="w-4 h-4 text-[#FF7A29]" /> Monday to Friday (5 Days/Wk)</span>
+                      <span className="flex items-center gap-1.5"><Award className="w-4 h-4 text-[#FF7A29]" /> Certified Coaches</span>
+                    </div>
+                  </div>
+                  <div className="bg-[#14181F] border border-white/15 rounded-2xl p-6 text-center shrink-0 w-full md:w-auto">
+                    <span className="text-[10px] text-neutral-400 font-bold uppercase tracking-wider block">Monthly Coaching Fee</span>
+                    <div className="text-4xl font-black text-[#FF7A29] my-2">₹3,500</div>
+                    <span className="text-[10px] text-neutral-400 uppercase tracking-widest block mb-4">Monday – Friday</span>
+                    <button
+                      onClick={() => setServiceModal({
+                        category: 'badminton',
+                        type: 'badminton_coaching',
+                        title: 'Badminton Coaching Program',
+                        subtitle: 'Monday to Friday Monthly Academy Training',
+                        price: 3500,
+                        priceDetails: '₹3,500 / month (Mon - Fri)'
+                      })}
+                      className="w-full px-8 py-3.5 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-lg cursor-pointer"
+                    >
+                      Enroll for Coaching
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          )}
+
+          {/* 3. GYM SUB-TAB */}
+          {bookingSubTab === 'gym' && (
+            <div className="space-y-8 animate-fade-scale">
+              <div className="bg-[#14181F] text-white rounded-3xl p-8 cosmos-shadow-dark relative overflow-hidden">
+                <div className="relative z-10 max-w-2xl">
+                  <span className="text-xs font-bold uppercase tracking-widest text-[#FF7A29] bg-[#FF7A29]/10 px-3.5 py-1 rounded-full border border-[#FF7A29]/30 inline-block mb-3">
+                    Fitness &amp; Personal Training
+                  </span>
+                  <h2 className="text-3xl font-extrabold uppercase tracking-tight text-white mb-2">
+                    Cosmos Fitness Gym
+                  </h2>
+                  <p className="text-neutral-300 text-sm font-normal leading-relaxed">
+                    Featuring state-of-the-art HOIST strength machines, free weights, cardio floor, and 1-on-1 personal trainers.
+                  </p>
+                </div>
+              </div>
+
+              {/* Gym Guest Play (Spot Booking) */}
+              <div className="bg-white border border-neutral-200 rounded-3xl p-8 cosmos-shadow flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-[#FF7A29] bg-[#FF7A29]/10 px-3 py-1 rounded-full border border-[#FF7A29]/20 inline-block mb-2">
+                    Guest Play (Spot Booking)
+                  </span>
+                  <h3 className="text-2xl font-extrabold text-[#14181F] uppercase mb-1">Gym Guest Day Pass</h3>
+                  <p className="text-xs text-neutral-500 font-medium">Single-day unlimited access to gym floor, cardio equipment, and strength area</p>
+                </div>
+                <div className="flex items-center gap-6 w-full md:w-auto justify-between md:justify-end">
+                  <div className="text-right">
+                    <span className="text-xs text-neutral-500 font-bold uppercase block">Per Head Rate</span>
+                    <span className="text-3xl font-black text-[#14181F]">₹200</span>
+                  </div>
+                  <button
+                    onClick={() => setServiceModal({
+                      category: 'gym',
+                      type: 'gym_guest',
+                      title: 'Gym Guest Day Pass',
+                      subtitle: 'Single Day Unlimited Gym Access',
+                      price: 200,
+                      priceDetails: '₹200 / per head spot booking'
+                    })}
+                    className="px-8 py-3.5 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-md cursor-pointer"
+                  >
+                    Get Guest Pass
+                  </button>
+                </div>
+              </div>
+
+              {/* Gym Monthly Memberships Section */}
+              <div className="space-y-4 pt-4 border-t border-neutral-200">
+                <div className="flex justify-between items-center">
+                  <h3 className="text-lg font-extrabold uppercase tracking-tight text-[#14181F] flex items-center gap-2">
+                    <Star className="w-5 h-5 text-[#FF7A29]" /> Gym Monthly Memberships
+                  </h3>
+                  <span className="text-xs text-neutral-500 font-medium">Regular monthly gym pass &amp; dual combo pass</span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Gym Only Membership - ₹1,500 */}
+                  <div className="bg-white border border-neutral-200 rounded-3xl p-6 cosmos-shadow hover:border-[#FF7A29] transition flex flex-col justify-between">
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-[#FF7A29] bg-[#FF7A29]/10 px-3 py-1 rounded-full border border-[#FF7A29]/20 inline-block mb-3">
+                        Monthly Membership
+                      </span>
+                      <h4 className="text-xl font-extrabold text-[#14181F] uppercase mb-1">Cosmos Gym Regular Pass</h4>
+                      <p className="text-xs text-neutral-500 font-medium mb-4">Unlimited 30-day access to gym floor, strength machines, cardio area &amp; locker facilities</p>
+                      <div className="text-3xl font-black text-[#14181F] mb-4">
+                        ₹1,500 <span className="text-xs font-semibold text-neutral-500">/ month</span>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setServiceModal({
+                        category: 'gym',
+                        type: 'gym_membership',
+                        title: 'Cosmos Gym Monthly Membership',
+                        subtitle: 'Unlimited Monthly Gym & Strength Pass',
+                        price: 1500,
+                        priceDetails: '₹1,500 / month (Gym Membership)'
+                      })}
+                      className="w-full py-3.5 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-md cursor-pointer"
+                    >
+                      Join Gym Membership
+                    </button>
+                  </div>
+
+                  {/* Combo Gym + Badminton Membership - ₹2,000 */}
+                  <div className="bg-gradient-to-br from-[#14181F] to-[#1E232C] text-white border-2 border-[#2FD9C4] rounded-3xl p-6 shadow-xl flex flex-col justify-between relative overflow-hidden">
+                    <div className="absolute top-3 right-3 bg-[#2FD9C4] text-black text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full">
+                      Save ₹500
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-[#2FD9C4] bg-[#2FD9C4]/10 px-3 py-1 rounded-full border border-[#2FD9C4]/30 inline-block mb-3">
+                        Super Combo Pass
+                      </span>
+                      <h4 className="text-xl font-extrabold text-white uppercase mb-1">Gym + Badminton Combo</h4>
+                      <p className="text-xs text-neutral-300 font-medium mb-4">Full 30-day monthly access to both Cosmos Fitness Gym AND Badminton Courts</p>
+                      <div className="text-3xl font-black text-[#2FD9C4] mb-4">
+                        ₹2,000 <span className="text-xs font-semibold text-neutral-400">/ month</span>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setServiceModal({
+                        category: 'combo',
+                        type: 'combo_membership',
+                        title: 'Gym + Badminton Combo Membership',
+                        subtitle: 'Full Access to Gym Floor & Badminton Courts',
+                        price: 2000,
+                        priceDetails: '₹2,000 / month (Dual Gym & Badminton Membership)'
+                      })}
+                      className="w-full py-3.5 bg-[#2FD9C4] hover:bg-[#4fe5d3] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-md cursor-pointer"
+                    >
+                      Join Combo Membership
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Personal Training Section (Image 2 Reference) */}
+              <div className="space-y-4 pt-4 border-t border-neutral-200">
+                <div className="flex justify-between items-center">
+                  <h3 className="text-lg font-extrabold uppercase tracking-tight text-[#14181F] flex items-center gap-2">
+                    <Dumbbell className="w-5 h-5 text-[#FF7A29]" /> Personal Training Packages
+                  </h3>
+                  <span className="text-xs text-neutral-500 font-medium">Includes dedicated coach, custom workout &amp; diet plan</span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  
+                  {/* PT Package 1 (13 Days) */}
+                  <div className="bg-white border border-neutral-200 rounded-3xl p-6 cosmos-shadow hover:border-[#FF7A29] transition flex flex-col justify-between">
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-[#FF7A29] bg-[#FF7A29]/10 px-3 py-1 rounded-full border border-[#FF7A29]/20 inline-block mb-3">
+                        13 Sessions
+                      </span>
+                      <h4 className="text-xl font-extrabold text-[#14181F] uppercase mb-1">Starter Trainer Plan</h4>
+                      <p className="text-xs text-neutral-500 font-medium mb-4">13 days weight training &amp; 13 cardio sessions</p>
+                      <div className="text-3xl font-black text-[#14181F] mb-4">
+                        ₹7,000 <span className="text-xs font-semibold text-neutral-500">/ package</span>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setServiceModal({
+                        category: 'gym',
+                        type: 'gym_pt_13',
+                        title: 'Personal Training (13 Sessions)',
+                        subtitle: '13 Days Weight Training & 13 Cardio Sessions',
+                        price: 7000,
+                        priceDetails: '₹7,000 (13 sessions plan)'
+                      })}
+                      className="w-full py-3 bg-[#14181F] hover:bg-[#1E232C] text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-md cursor-pointer"
+                    >
+                      Select 13-Day Plan
+                    </button>
+                  </div>
+
+                  {/* PT Package 2 (20 Days) */}
+                  <div className="bg-white border border-neutral-200 rounded-3xl p-6 cosmos-shadow hover:border-[#2FD9C4] transition flex flex-col justify-between">
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-[#2FD9C4] bg-[#2FD9C4]/10 px-3 py-1 rounded-full border border-[#2FD9C4]/30 inline-block mb-3">
+                        20 Sessions
+                      </span>
+                      <h4 className="text-xl font-extrabold text-[#14181F] uppercase mb-1">Pro Trainer Plan</h4>
+                      <p className="text-xs text-neutral-500 font-medium mb-4">20 days weight training &amp; 20 cardio sessions</p>
+                      <div className="text-3xl font-black text-[#14181F] mb-4">
+                        ₹9,000 <span className="text-xs font-semibold text-neutral-500">/ package</span>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setServiceModal({
+                        category: 'gym',
+                        type: 'gym_pt_20',
+                        title: 'Personal Training (20 Sessions)',
+                        subtitle: '20 Days Weight Training & 20 Cardio Sessions',
+                        price: 9000,
+                        priceDetails: '₹9,000 (20 sessions plan)'
+                      })}
+                      className="w-full py-3 bg-[#14181F] hover:bg-[#1E232C] text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-md cursor-pointer"
+                    >
+                      Select 20-Day Plan
+                    </button>
+                  </div>
+
+                  {/* PT Package 3 (26 Days) */}
+                  <div className="bg-white border-2 border-[#FF7A29] rounded-3xl p-6 shadow-xl flex flex-col justify-between relative overflow-hidden">
+                    <div className="absolute top-3 right-3 bg-[#FF7A29] text-black text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full">
+                      Best Value
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-[#FF7A29] bg-[#FF7A29]/10 px-3 py-1 rounded-full border border-[#FF7A29]/20 inline-block mb-3">
+                        26 Sessions
+                      </span>
+                      <h4 className="text-xl font-extrabold text-[#14181F] uppercase mb-1">Elite Master Plan</h4>
+                      <p className="text-xs text-neutral-500 font-medium mb-4">26 days weight training &amp; 26 cardio sessions</p>
+                      <div className="text-3xl font-black text-[#FF7A29] mb-4">
+                        ₹11,000 <span className="text-xs font-semibold text-neutral-500">/ package</span>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setServiceModal({
+                        category: 'gym',
+                        type: 'gym_pt_26',
+                        title: 'Personal Training (26 Sessions)',
+                        subtitle: '26 Days Weight Training & 26 Cardio Sessions',
+                        price: 11000,
+                        priceDetails: '₹11,000 (26 sessions plan)'
+                      })}
+                      className="w-full py-3 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-md cursor-pointer"
+                    >
+                      Select Elite 26-Day Plan
+                    </button>
+                  </div>
+
+                </div>
+              </div>
+
+            </div>
+          )}
+
+          {/* 4. EVENTS SUB-TAB */}
+          {bookingSubTab === 'events' && (
+            <div className="space-y-8 animate-fade-scale">
+              <div className="bg-[#14181F] text-white rounded-3xl p-8 cosmos-shadow-dark relative overflow-hidden">
+                <div className="relative z-10 max-w-2xl">
+                  <span className="text-xs font-bold uppercase tracking-widest text-[#FF7A29] bg-[#FF7A29]/10 px-3.5 py-1 rounded-full border border-[#FF7A29]/30 inline-block mb-3">
+                    Tournaments &amp; Corporate Booking
+                  </span>
+                  <h2 className="text-3xl font-extrabold uppercase tracking-tight text-white mb-2">
+                    Host Your Sports Event at Cosmos
+                  </h2>
+                  <p className="text-neutral-300 text-sm font-normal leading-relaxed">
+                    Reserve full turf/court facilities for corporate tournaments, school sports meets, birthday leagues, and team building competitions.
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-white border border-neutral-200 rounded-3xl p-8 cosmos-shadow max-w-3xl mx-auto">
+                <h3 className="text-xl font-extrabold text-[#14181F] uppercase mb-6 pb-3 border-b border-neutral-100">
+                  Event Inquiry &amp; Reservation Form
+                </h3>
+                <form 
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    try {
+                      await fetch('/api/events/inquire', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(corporateForm)
+                      });
+                    } catch (err) {
+                      console.error('Failed to submit event inquiry:', err);
+                    }
+                    setCorporateSuccess(true);
+                    setTimeout(() => {
+                      setCorporateSuccess(false);
+                      setCorporateForm({ company: '', name: '', phone: '', date: '', type: 'Tournament & Team Building' });
+                    }, 4000);
+                  }} 
+                  className="space-y-5"
+                >
+                  {corporateSuccess && (
+                    <div className="p-4 border border-[#2FD9C4]/30 bg-[#2FD9C4]/10 text-[#2FD9C4] rounded-2xl text-xs font-bold uppercase tracking-wider flex items-center gap-2">
+                      <CheckCircle2 className="w-5 h-5 text-[#2FD9C4] shrink-0" />
+                      <span>Event inquiry submitted successfully! Our event coordinator will contact you shortly.</span>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-neutral-600 uppercase tracking-wider mb-2">Company / Organization Name</label>
+                      <input 
+                        type="text" 
+                        required
+                        value={corporateForm.company}
+                        onChange={(e) => setCorporateForm({ ...corporateForm, company: e.target.value })}
+                        placeholder="e.g. Kozhikode Strikers FC" 
+                        className="w-full bg-neutral-50 border border-neutral-200 text-[#14181F] font-semibold p-3.5 text-xs rounded-xl focus:border-[#FF7A29] focus:outline-none transition"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-neutral-600 uppercase tracking-wider mb-2">Contact Person Name</label>
+                      <input 
+                        type="text" 
+                        required
+                        value={corporateForm.name}
+                        onChange={(e) => setCorporateForm({ ...corporateForm, name: e.target.value })}
+                        placeholder="Your Full Name" 
+                        className="w-full bg-neutral-50 border border-neutral-200 text-[#14181F] font-semibold p-3.5 text-xs rounded-xl focus:border-[#FF7A29] focus:outline-none transition"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-neutral-600 uppercase tracking-wider mb-2">Phone Number</label>
+                      <input 
+                        type="tel" 
+                        required
+                        value={corporateForm.phone}
+                        onChange={(e) => setCorporateForm({ ...corporateForm, phone: e.target.value })}
+                        placeholder="+91 9876543210" 
+                        className="w-full bg-neutral-50 border border-neutral-200 text-[#14181F] font-semibold p-3.5 text-xs rounded-xl focus:border-[#FF7A29] focus:outline-none transition"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-neutral-600 uppercase tracking-wider mb-2">Target Event Date</label>
+                      <input 
+                        type="date" 
+                        required
+                        value={corporateForm.date}
+                        onChange={(e) => setCorporateForm({ ...corporateForm, date: e.target.value })}
+                        className="w-full bg-neutral-50 border border-neutral-200 text-[#14181F] font-semibold p-3.5 text-xs rounded-xl focus:border-[#FF7A29] focus:outline-none transition"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-neutral-600 uppercase tracking-wider mb-2">Event Category</label>
+                    <select
+                      value={corporateForm.type}
+                      onChange={(e) => setCorporateForm({ ...corporateForm, type: e.target.value })}
+                      className="w-full bg-neutral-50 border border-neutral-200 text-[#14181F] font-semibold p-3.5 text-xs rounded-xl focus:border-[#FF7A29] focus:outline-none transition"
+                    >
+                      <option value="Tournament & Team Building">Corporate Tournament &amp; Team Building</option>
+                      <option value="School & College Sports Day">School &amp; College Sports Meet</option>
+                      <option value="Birthday League & Celebration">Birthday League &amp; Private Party</option>
+                      <option value="Full Complex Facility Booking">Full Complex 4-in-1 Facility Reservation</option>
+                    </select>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full py-4 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-lg cursor-pointer"
+                  >
+                    Submit Event Booking Inquiry
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
+
+        </main>
+      )}
+
+      {/* 3. PASSES TAB REDESIGN */}
+      {currentTab === 'passes' && (
+        <main className="flex-1 w-full flex flex-col px-4 sm:px-8 py-8 max-w-6xl mx-auto text-[#14181F]">
+          {!user ? (
+            <div className="bg-[#1E232C] border border-white/15 rounded-3xl p-8 sm:p-12 text-center text-white max-w-md mx-auto my-8 cosmos-shadow-dark animate-fade-scale">
+              <div className="w-16 h-16 bg-[#FF7A29]/15 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-[#FF7A29]/30">
+                <Lock className="w-8 h-8 text-[#FF7A29]" />
+              </div>
+              <h3 className="text-xl font-extrabold uppercase tracking-tight mb-2">Authentication Required</h3>
+              <p className="text-xs text-neutral-400 font-medium mb-6 leading-relaxed">
+                Please log in with your phone number to access your active turf bookings, badminton passes, and gym memberships.
+              </p>
               <button
-                onClick={() => setConfirmedBooking(null)}
-                className="w-full py-4.5 bg-[#22c55e] text-black font-extrabold text-xs uppercase tracking-wider rounded-none"
+                onClick={() => setCurrentTab('profile')}
+                className="w-full py-4 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition cursor-pointer shadow-lg active:scale-98"
               >
-                Close Receipt
+                Log In / Register
               </button>
             </div>
-          ) : (
-            <div className="flex-grow flex flex-col">
-              <h3 className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-4 px-1">
-                Your Booked Passes
-              </h3>
+          ) : confirmedBooking ? (
+            /* DIGITAL TICKET VOUCHER MODAL / VIEW */
+            <div className="max-w-xl mx-auto w-full animate-fade-scale my-4">
+              <div className="bg-white border border-neutral-200 rounded-3xl overflow-hidden cosmos-shadow relative text-[#14181F]">
+                {/* Header Ticket Banner */}
+                <div className="bg-[#14181F] text-white p-6 sm:p-8 relative overflow-hidden">
+                  <div className="absolute top-0 right-0 w-32 h-32 bg-[#FF7A29]/10 rounded-full blur-2xl pointer-events-none"></div>
+                  <div className="flex justify-between items-start gap-4 mb-4">
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-widest text-[#FF7A29] bg-[#FF7A29]/15 px-3 py-1 rounded-full border border-[#FF7A29]/30 inline-block mb-2">
+                        Official Digital Pass
+                      </span>
+                      <h2 className="text-2xl font-black uppercase tracking-tight">Cosmos Sports City</h2>
+                      <p className="text-xs text-[#2FD9C4] font-bold">Malaparamba, Kozhikode</p>
+                    </div>
+                    <img src="/cosmos-logo.png" alt="Cosmos Sports City" className="w-12 h-12 object-contain shrink-0" style={{ mixBlendMode: 'screen' }} />
+                  </div>
 
+                  <div className="flex justify-between items-end pt-4 border-t border-white/10 text-xs">
+                    <div>
+                      <span className="text-[10px] text-neutral-400 font-bold uppercase block">Pass Reference ID</span>
+                      <span className="font-mono font-extrabold text-[#FF7A29] text-base">{confirmedBooking.id}</span>
+                    </div>
+                    <span className="text-[10px] font-bold uppercase bg-[#2FD9C4]/20 text-[#2FD9C4] px-3 py-1 rounded-full border border-[#2FD9C4]/40">
+                      Confirmed &amp; Active
+                    </span>
+                  </div>
+                </div>
+
+                {/* Perforated Stub Line */}
+                <div className="relative h-6 bg-neutral-100 flex items-center justify-between px-4">
+                  <div className="w-5 h-5 bg-neutral-100 rounded-full -ml-6 border-r border-neutral-300"></div>
+                  <div className="flex-1 border-b-2 border-dashed border-neutral-300 mx-2"></div>
+                  <div className="w-5 h-5 bg-neutral-100 rounded-full -mr-6 border-l border-neutral-300"></div>
+                </div>
+
+                {/* Ticket Details Body */}
+                <div className="p-6 sm:p-8 space-y-6">
+                  <div className="bg-neutral-50 border border-neutral-200 rounded-2xl p-5 space-y-4">
+                    <div className="flex justify-between items-center pb-3 border-b border-neutral-200">
+                      <div>
+                        <span className="text-[10px] text-neutral-400 font-bold uppercase block">Service / Facility</span>
+                        <span className="text-sm font-extrabold text-[#14181F] uppercase">{confirmedBooking.slot?.start_time?.includes(':') ? 'FIFA 7s Football Turf' : confirmedBooking.slot?.start_time}</span>
+                      </div>
+                      <ShieldCheck className="w-6 h-6 text-[#2FD9C4]" />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <span className="text-[10px] text-neutral-400 font-bold uppercase block">Booking Date</span>
+                        <span className="text-xs font-bold text-[#14181F]">{formatDateDisplayLong(confirmedBooking.slot?.date || confirmedBooking.date)}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-neutral-400 font-bold uppercase block">Time Slot / Duration</span>
+                        <span className="text-xs font-bold text-[#FF7A29]">
+                          {confirmedBooking.slot?.end_time === 'Pass Verified' ? 'Full Day Access' : `${formatTime12h(confirmedBooking.slot?.start_time)} - ${formatTime12h(confirmedBooking.slot?.end_time)}`}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4 pt-3 border-t border-neutral-200">
+                      <div>
+                        <span className="text-[10px] text-neutral-400 font-bold uppercase block">Pass Holder Name</span>
+                        <span className="text-xs font-extrabold text-[#14181F] uppercase">{confirmedBooking.customer_name}</span>
+                        <span className="text-[11px] text-neutral-500 block">{confirmedBooking.customer_phone}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-neutral-400 font-bold uppercase block">Total Amount</span>
+                        <span className="text-lg font-black text-[#14181F]">₹{confirmedBooking.total_amount || confirmedBooking.advance_paid_amount}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Payment Breakdown Pill */}
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 font-bold">
+                      <span className="text-[10px] text-emerald-600 font-extrabold uppercase block">Advance Paid Online</span>
+                      <span>₹{confirmedBooking.advance_paid_amount}</span>
+                    </div>
+                    <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 font-bold">
+                      <span className="text-[10px] text-amber-700 font-extrabold uppercase block">Balance Due at Venue</span>
+                      <span>₹{confirmedBooking.balance_amount}</span>
+                    </div>
+                  </div>
+
+                  {/* QR Code Barcode Representation */}
+                  <div className="bg-neutral-900 text-white rounded-2xl p-5 text-center space-y-3">
+                    <div className="flex justify-center gap-1 opacity-80 h-10 items-center">
+                      {[12,28,8,34,16,40,10,24,38,14,30,8,22,36,18,28,10,32,16,40,20,12,34,8,26].map((h, i) => (
+                        <div key={i} className="w-1 bg-white rounded-full" style={{ height: `${h}px` }}></div>
+                      ))}
+                    </div>
+                    <span className="font-mono text-xs tracking-widest text-neutral-400 block uppercase font-bold">
+                      SCAN FOR ENTRY: {confirmedBooking.id}
+                    </span>
+                  </div>
+
+                  <button
+                    onClick={() => setConfirmedBooking(null)}
+                    className="w-full py-4 bg-[#14181F] hover:bg-[#1E232C] text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition cursor-pointer shadow-md"
+                  >
+                    &larr; Back To All Passes
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* MAIN PASSES VAULT VIEW */
+            <div className="space-y-6 animate-fade-scale">
+              {/* Header */}
+              <div className="bg-[#1E232C] text-white border border-white/15 rounded-3xl p-6 sm:p-8 cosmos-shadow-dark flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-widest text-[#FF7A29] bg-[#FF7A29]/10 px-3 py-1 rounded-full border border-[#FF7A29]/20 inline-block mb-2">
+                    Digital Pass Vault
+                  </span>
+                  <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-tight">My Passes &amp; Bookings</h2>
+                  <p className="text-xs text-neutral-400 font-medium mt-1">
+                    Manage active court reservations, gym memberships, and coaching passes for {user.name} ({user.phone})
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-extrabold text-[#2FD9C4] bg-[#2FD9C4]/10 px-4 py-2 rounded-xl border border-[#2FD9C4]/30">
+                    {myBookings.length} Active {myBookings.length === 1 ? 'Pass' : 'Passes'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Passes Cards Grid */}
               {myBookings.length === 0 ? (
-                <div className="border border-neutral-900 bg-neutral-950/20 p-8 text-center mt-4">
-                  <History className="w-8 h-8 text-neutral-700 mx-auto mb-2" />
-                  <p className="text-xs font-bold text-neutral-400 mb-1 uppercase tracking-wider">No Passes Found</p>
-                  <p className="text-[10px] text-neutral-500 max-w-[200px] mx-auto mb-6">
-                    You haven't booked any slots yet.
+                <div className="bg-[#1E232C] text-white border border-white/15 rounded-3xl p-12 text-center cosmos-shadow-dark space-y-4">
+                  <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mx-auto border border-white/10">
+                    <History className="w-8 h-8 text-neutral-400" />
+                  </div>
+                  <h3 className="text-xl font-black uppercase tracking-tight">No Active Passes Found</h3>
+                  <p className="text-xs text-neutral-400 font-medium max-w-md mx-auto leading-relaxed">
+                    You haven't booked any turf slots, badminton courts, or gym memberships yet. Select a service to get started!
                   </p>
                   <button
                     onClick={() => setCurrentTab('book')}
-                    className="w-full py-3 bg-[#22c55e] text-black font-extrabold text-xs uppercase tracking-wider rounded-none"
+                    className="px-8 py-4 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition cursor-pointer shadow-lg inline-block"
                   >
-                    Go to Slots Board
+                    Book Turf Slot Now
                   </button>
                 </div>
               ) : (
-                <div className="space-y-4 max-h-[60vh] overflow-y-auto no-scrollbar pr-1 pb-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {myBookings.map((b) => {
                     const isCancelled = b.booking_status === 'cancelled';
-                    
-                    // Check if upcoming
-                    const [year, month, day] = b.slot.date.split('-').map(Number);
-                    const [hour, minute] = b.slot.start_time.split(':').map(Number);
-                    const slotStartTime = new Date(year, month - 1, day, hour, minute, 0, 0);
-                    const isUpcoming = slotStartTime > new Date();
+                    const isBadminton = b.slot?.start_time?.toLowerCase().includes('badminton') || b.slot?.end_time === 'Pass Verified';
+                    const isGym = b.slot?.start_time?.toLowerCase().includes('gym') || b.slot?.start_time?.toLowerCase().includes('training');
 
-                    const isPastDeadline = b.cancellation_deadline ? new Date(b.cancellation_deadline) <= new Date() : true;
-                    
                     return (
-                      <div 
-                        key={b.id} 
-                        className={`border bg-neutral-950/40 p-4 hover:border-neutral-700 cursor-pointer transition relative ${
-                          isCancelled ? 'border-neutral-955 bg-neutral-955/20 opacity-55' : 'border-neutral-900'
-                        }`}
+                      <div
+                        key={b.id}
                         onClick={() => setConfirmedBooking(b)}
+                        className={`bg-white border rounded-3xl p-6 sm:p-7 cosmos-shadow relative hover:shadow-2xl transition cursor-pointer group flex flex-col justify-between space-y-5 ${
+                          isCancelled ? 'opacity-60 border-neutral-300 bg-neutral-50' : 'border-neutral-200 hover:border-[#FF7A29]'
+                        }`}
                       >
-                        {isCancelled ? (
-                          <span className="absolute top-4 right-4 text-[9px] uppercase font-bold text-red-500 tracking-wider">
-                            Cancelled
+                        {/* Top Category Badge & Pass ID */}
+                        <div className="flex justify-between items-start gap-3">
+                          <span className={`text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full border ${
+                            isBadminton ? 'bg-[#FF7A29]/10 text-[#FF7A29] border-[#FF7A29]/30' :
+                            isGym ? 'bg-[#2FD9C4]/10 text-[#2FD9C4] border-[#2FD9C4]/30' :
+                            'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
+                          }`}>
+                            {isBadminton ? 'Badminton Arena' : isGym ? 'Cosmos Fitness Gym' : 'FIFA 7s Turf'}
                           </span>
-                        ) : (
-                          <span className="absolute top-4 right-4 text-[9px] uppercase font-bold text-neutral-600 tracking-wider">
-                            Tap to View
+
+                          <span className="font-mono text-xs font-bold text-neutral-400 group-hover:text-[#FF7A29] transition">
+                            #{b.id.substring(0, 10)}
                           </span>
-                        )}
-
-                        <div className="text-[9px] font-mono text-neutral-600 uppercase mb-2">
-                          ID: {b.id.substring(0, 8).toUpperCase()}
                         </div>
 
-                        <div className="text-sm font-black text-white uppercase">
-                          {formatTime12h(b.slot.start_time)} - {formatTime12h(b.slot.end_time)}
+                        {/* Title & Service */}
+                        <div>
+                          <h3 className="text-xl font-extrabold text-[#14181F] uppercase tracking-tight group-hover:text-[#FF7A29] transition">
+                            {b.slot?.start_time?.includes(':') ? `Turf Slot: ${formatTime12h(b.slot.start_time)} - ${formatTime12h(b.slot.end_time)}` : b.slot?.start_time || 'Sports Pass'}
+                          </h3>
+                          <p className="text-xs text-neutral-500 font-medium mt-1 flex items-center gap-1.5">
+                            <Calendar className="w-3.5 h-3.5 text-[#FF7A29]" />
+                            {formatDateDisplayLong(b.slot?.date || b.date)}
+                          </p>
                         </div>
 
-                        <div className="text-xs font-bold text-[#22c55e] mt-1">
-                          {formatDateDisplayShort(b.slot.date)}
-                        </div>
-
-                        <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-neutral-900/60 text-[10px] text-neutral-400">
+                        {/* Price & Details Bar */}
+                        <div className="bg-neutral-50 border border-neutral-200 rounded-2xl p-4 flex justify-between items-center text-xs">
                           <div>
-                            <span className="block text-neutral-600 font-bold uppercase text-[8px] tracking-wider">Player</span>
-                            <span className="font-bold text-neutral-300 truncate block">{b.customer_name}</span>
+                            <span className="text-[10px] text-neutral-400 font-bold uppercase block">Paid Online</span>
+                            <span className="font-extrabold text-emerald-600">₹{b.advance_paid_amount}</span>
                           </div>
+                          {b.balance_amount > 0 && (
+                            <div className="text-right">
+                              <span className="text-[10px] text-neutral-400 font-bold uppercase block">Due at Venue</span>
+                              <span className="font-extrabold text-amber-600">₹{b.balance_amount}</span>
+                            </div>
+                          )}
                           <div>
-                            <span className="block text-neutral-600 font-bold uppercase text-[8px] tracking-wider">Paid</span>
-                            <span className="text-[#22c55e] font-bold block">₹{b.advance_paid_amount}</span>
-                          </div>
-                          <div>
-                            <span className="block text-neutral-600 font-bold uppercase text-[8px] tracking-wider">At Venue</span>
-                            <span className="font-bold text-amber-500 block">₹{b.balance_amount}</span>
+                            <span className="text-[10px] text-neutral-400 font-bold uppercase block">Total</span>
+                            <span className="text-base font-black text-[#14181F]">₹{b.total_amount || b.advance_paid_amount}</span>
                           </div>
                         </div>
 
-
+                        {/* Footer Action Bar */}
+                        <div className="flex justify-between items-center pt-2 text-xs border-t border-neutral-100">
+                          <span className="text-[11px] font-bold text-neutral-500 flex items-center gap-1">
+                            <User className="w-3.5 h-3.5 text-neutral-400" />
+                            {b.customer_name}
+                          </span>
+                          <span className="text-xs font-black uppercase text-[#FF7A29] group-hover:translate-x-1 transition flex items-center gap-1">
+                            View Ticket Voucher
+                          </span>
+                        </div>
                       </div>
                     );
                   })}
@@ -1620,41 +2639,46 @@ export default function App() {
         </main>
       )}
 
+      {/* 4. PROFILE TAB */}
       {currentTab === 'profile' && (
-        <main className="flex-1 w-full flex flex-col px-6">
+        <main className="flex-1 w-full flex flex-col px-4 md:px-12 py-8 max-w-4xl mx-auto text-[#14181F]">
           {authLoading ? (
-            <div className="flex-grow flex items-center justify-center py-20">
-              <Loader2 className="w-8 h-8 animate-spin text-[#22c55e]" />
+            <div className="flex-grow flex flex-col items-center justify-center py-20">
+              <Loader2 className="w-10 h-10 animate-spin text-[#FF7A29] mb-3" />
+              <p className="text-xs text-neutral-400 font-bold uppercase tracking-wider">Loading Player Profile...</p>
             </div>
           ) : !user ? (
-            <div className="border border-neutral-900 bg-neutral-950/50 p-6 space-y-6 my-4 animate-in fade-in duration-200">
+            /* UNAUTHENTICATED OTP LOGIN CARD */
+            <div className="bg-[#1E232C] text-white border border-white/15 rounded-3xl p-6 sm:p-10 cosmos-shadow-dark my-4 animate-fade-scale">
               <div id="recaptcha-container"></div>
-              <div className="text-center">
-                <h3 className="text-base font-black text-white uppercase tracking-tight">
-                  {otpStep === 'phone' && 'Phone Login'}
-                  {otpStep === 'otp' && 'Verify Code'}
-                  {otpStep === 'register' && 'New Player Info'}
+              
+              <div className="text-center mb-8">
+                <img src="/cosmos-logo.png" alt="Cosmos Sports City" className="w-14 h-14 object-contain mx-auto mb-3" style={{ mixBlendMode: 'screen' }} />
+                <h3 className="text-2xl font-extrabold uppercase tracking-tight text-white">
+                  {otpStep === 'phone' && 'Player Sign In'}
+                  {otpStep === 'otp' && 'Enter Verification Code'}
+                  {otpStep === 'register' && 'Complete Registration'}
                 </h3>
-                <p className="text-[10px] text-neutral-400 mt-1 uppercase font-bold tracking-wider">
-                  {otpStep === 'phone' && 'Enter your phone number to sign in'}
-                  {otpStep === 'otp' && `Enter 6-digit OTP sent to +91 ${phoneNumber}`}
-                  {otpStep === 'register' && 'Complete registration to continue'}
+                <p className="text-xs text-neutral-400 mt-1 font-medium">
+                  {otpStep === 'phone' && 'Sign in with your phone number to manage court bookings & passes'}
+                  {otpStep === 'otp' && `Enter the 6-digit OTP code sent to +91 ${phoneNumber}`}
+                  {otpStep === 'register' && 'Enter your full name to set up your Cosmos Sports player account'}
                 </p>
               </div>
 
               {authFormError && (
-                <div className="border border-red-900/60 bg-red-950/20 p-3 text-red-400 text-xs font-semibold flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-red-500 shrink-0" />
+                <div className="border border-red-500/30 bg-red-500/10 p-4 rounded-xl text-red-400 text-xs font-bold flex items-center gap-2 mb-6">
+                  <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
                   <span>{authFormError}</span>
                 </div>
               )}
 
               {otpStep === 'phone' && (
-                <form onSubmit={handleRequestOtp} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="block text-[9px] font-bold text-neutral-500 uppercase tracking-wider">Phone Number</label>
+                <form onSubmit={handleRequestOtp} className="space-y-5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-neutral-300 uppercase tracking-wider mb-2">Phone Number</label>
                     <div className="relative">
-                      <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-neutral-500 text-xs font-bold">+91</span>
+                      <span className="absolute inset-y-0 left-0 pl-4 flex items-center text-neutral-400 text-xs font-bold">+91</span>
                       <input 
                         type="tel" 
                         required
@@ -1662,7 +2686,7 @@ export default function App() {
                         onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
                         placeholder="9876543210" 
                         maxLength={10}
-                        className="w-full bg-neutral-900 border border-neutral-800 text-white font-bold p-3 pl-10 text-xs focus:border-[#22c55e] focus:outline-none transition"
+                        className="w-full bg-[#14181F] border border-white/15 text-white font-bold p-3.5 pl-12 text-xs rounded-xl focus:border-[#FF7A29] focus:ring-1 focus:ring-[#FF7A29] focus:outline-none transition"
                       />
                     </div>
                   </div>
@@ -1670,7 +2694,7 @@ export default function App() {
                   <button 
                     type="submit" 
                     disabled={authFormLoading}
-                    className="w-full bg-[#22c55e] text-black font-black uppercase text-xs p-4 flex items-center justify-center gap-2 hover:bg-[#1db252] disabled:bg-neutral-850 disabled:text-neutral-500 transition cursor-pointer"
+                    className="w-full bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold uppercase text-xs p-4 rounded-xl flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50 shadow-lg"
                   >
                     {authFormLoading ? (
                       <>
@@ -1678,19 +2702,19 @@ export default function App() {
                         Sending OTP...
                       </>
                     ) : (
-                      'Send OTP Code'
+                      'Send OTP Verification Code'
                     )}
                   </button>
-                  <p className="text-center text-[9px] text-neutral-500 uppercase font-bold tracking-wider mt-2">
-                    For local mock testing, enter any phone number and use code 123456
+                  <p className="text-center text-[10px] text-neutral-400 font-medium mt-3">
+                    For local testing, enter any phone number and use verification code <strong className="text-[#2FD9C4]">123456</strong>
                   </p>
                 </form>
               )}
 
               {otpStep === 'otp' && (
-                <form onSubmit={handleVerifyOtp} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="block text-[9px] font-bold text-neutral-500 uppercase tracking-wider">6-Digit Verification Code</label>
+                <form onSubmit={handleVerifyOtp} className="space-y-5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-neutral-300 uppercase tracking-wider mb-2">6-Digit Verification Code</label>
                     <input 
                       type="text" 
                       required
@@ -1698,22 +2722,22 @@ export default function App() {
                       onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
                       placeholder="123456" 
                       maxLength={6}
-                      className="w-full bg-neutral-900 border border-neutral-800 text-white font-bold p-3 text-xs tracking-[0.75em] text-center focus:border-[#22c55e] focus:outline-none transition"
+                      className="w-full bg-[#14181F] border border-white/15 text-white font-black p-4 text-sm tracking-[0.75em] text-center rounded-xl focus:border-[#2FD9C4] focus:ring-1 focus:ring-[#2FD9C4] focus:outline-none transition"
                     />
                   </div>
 
                   <button 
                     type="submit" 
                     disabled={authFormLoading}
-                    className="w-full bg-[#22c55e] text-black font-black uppercase text-xs p-4 flex items-center justify-center gap-2 hover:bg-[#1db252] disabled:bg-neutral-850 disabled:text-neutral-500 transition cursor-pointer"
+                    className="w-full bg-[#2FD9C4] hover:bg-[#4fe5d3] text-black font-extrabold uppercase text-xs p-4 rounded-xl flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50 shadow-lg"
                   >
                     {authFormLoading ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        Verifying...
+                        Verifying Code...
                       </>
                     ) : (
-                      'Verify Code'
+                      'Verify Code & Sign In'
                     )}
                   </button>
 
@@ -1724,191 +2748,186 @@ export default function App() {
                         setOtpStep('phone');
                         setAuthFormError('');
                       }}
-                      className="text-xs text-neutral-400 hover:text-white underline"
+                      className="text-xs text-neutral-400 hover:text-white underline font-medium"
                     >
-                      Change Phone Number
+                      ← Change Phone Number
                     </button>
                   </div>
                 </form>
               )}
 
               {otpStep === 'register' && (
-                <form onSubmit={handleRegisterAccount} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="block text-[9px] font-bold text-neutral-500 uppercase tracking-wider">Your Full Name</label>
+                <form onSubmit={handleRegisterAccount} className="space-y-5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-neutral-300 uppercase tracking-wider mb-2">Your Full Name</label>
                     <input 
                       type="text" 
                       required
                       value={userNameInput}
                       onChange={(e) => setUserNameInput(e.target.value)}
                       placeholder="e.g. John Doe" 
-                      className="w-full bg-neutral-900 border border-neutral-800 text-white font-bold p-3 text-xs focus:border-[#22c55e] focus:outline-none transition"
+                      className="w-full bg-[#14181F] border border-white/15 text-white font-bold p-3.5 text-xs rounded-xl focus:border-[#FF7A29] focus:outline-none transition"
                     />
                   </div>
 
                   <button 
                     type="submit" 
                     disabled={authFormLoading}
-                    className="w-full bg-[#22c55e] text-black font-black uppercase text-xs p-4 flex items-center justify-center gap-2 hover:bg-[#1db252] disabled:bg-neutral-850 disabled:text-neutral-500 transition cursor-pointer"
+                    className="w-full bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold uppercase text-xs p-4 rounded-xl flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50 shadow-lg"
                   >
                     {authFormLoading ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        Completing Signup...
+                        Completing Registration...
                       </>
                     ) : (
-                      'Complete Registration'
+                      'Complete Profile Setup'
                     )}
                   </button>
                 </form>
               )}
 
-              <div className="pt-4 border-t border-neutral-900/60 flex justify-center">
+              <div className="pt-6 border-t border-white/10 flex justify-center mt-6">
                 <button 
                   onClick={() => window.open('/admin', '_blank')}
-                  className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 hover:text-[#22c55e] transition flex items-center gap-1.5 cursor-pointer"
+                  className="text-xs font-bold uppercase tracking-wider text-neutral-400 hover:text-[#2FD9C4] transition flex items-center gap-1.5 cursor-pointer"
                 >
                   <Lock className="w-3.5 h-3.5" />
-                  Access Admin Desk
+                  Access Admin Management Desk
                 </button>
               </div>
             </div>
           ) : profileSub === null ? (
-            <div className="space-y-6">
+            /* AUTHENTICATED USER PROFILE DASHBOARD */
+            <div className="space-y-6 animate-fade-scale">
               
               {/* Profile Card Header */}
-              <div className="border border-neutral-900 bg-neutral-950/50 p-4 relative flex items-center gap-4">
+              <div className="bg-[#1E232C] text-white border border-white/15 rounded-3xl p-6 relative flex flex-col sm:flex-row items-center sm:items-start gap-5 cosmos-shadow-dark">
                 <button
                   onClick={handleOpenProfileEdit}
-                  className="absolute top-4 right-4 p-1 text-[#22c55e] hover:text-[#1db252] transition"
-                  title="Edit Profile Name/Email"
+                  className="absolute top-5 right-5 p-2 bg-[#14181F] border border-white/15 rounded-xl text-[#FF7A29] hover:bg-[#FF7A29] hover:text-black transition"
+                  title="Edit Profile Info"
                 >
-                  <Settings className="w-4.5 h-4.5" />
+                  <Settings className="w-4 h-4" />
                 </button>
 
-                <div className="w-14 h-14 rounded-full bg-neutral-900 border border-[#22c55e]/30 flex items-center justify-center text-xl font-black text-[#22c55e]">
-                  {profile.name ? profile.name.charAt(0).toUpperCase() : 'G'}
+                <div className="w-16 h-16 rounded-2xl bg-[#FF7A29] flex items-center justify-center text-2xl font-black text-black shadow-lg">
+                  {profile.name ? profile.name.charAt(0).toUpperCase() : 'P'}
                 </div>
 
-                <div className="flex-1 min-w-0 pr-6">
-                  <h3 className="text-base font-black text-white truncate uppercase tracking-tight">
+                <div className="flex-1 text-center sm:text-left min-w-0 pr-8">
+                  <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#2FD9C4] bg-[#2FD9C4]/10 px-2.5 py-0.5 rounded-full border border-[#2FD9C4]/20 inline-block mb-1">
+                    Verified Player
+                  </span>
+                  <h3 className="text-2xl font-extrabold text-white truncate uppercase tracking-tight">
                     {profile.name}
                   </h3>
-                  {profile.phone && (
-                    <p className="text-[10px] text-neutral-400 font-semibold mt-0.5 flex items-center gap-1">
-                      <Phone className="w-3 h-3 text-[#22c55e]" />
-                      {profile.phone}
-                    </p>
-                  )}
-                  {profile.email && (
-                    <p className="text-[10px] text-neutral-400 font-semibold mt-0.5 flex items-center gap-1 truncate">
-                      <Mail className="w-3 h-3 text-[#22c55e]" />
-                      {profile.email}
-                    </p>
-                  )}
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 mt-2 text-xs text-neutral-300 font-medium">
+                    {profile.phone && (
+                      <span className="flex items-center gap-1.5">
+                        <Phone className="w-3.5 h-3.5 text-[#FF7A29]" />
+                        +91 {profile.phone}
+                      </span>
+                    )}
+                    {profile.email && (
+                      <span className="flex items-center gap-1.5 truncate">
+                        <Mail className="w-3.5 h-3.5 text-[#2FD9C4]" />
+                        {profile.email}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
               {/* Stats Row */}
               <div className="grid grid-cols-2 gap-4">
-                <div className="border border-neutral-900 bg-neutral-950/40 p-4 text-left">
-                  <span className="text-[9px] uppercase font-bold text-neutral-500 tracking-wider">Bookings</span>
-                  <span className="block text-2xl font-black text-white mt-1">{stats.total}</span>
+                <div className="bg-white border border-neutral-200 rounded-3xl p-6 text-left cosmos-shadow">
+                  <span className="text-xs uppercase font-bold text-neutral-500 tracking-wider block">Total Bookings</span>
+                  <span className="block text-3xl font-black text-[#14181F] mt-1">{stats.total}</span>
                 </div>
-                <div className="border border-neutral-900 bg-neutral-950/40 p-4 text-left">
-                  <span className="text-[9px] uppercase font-bold text-neutral-500 tracking-wider">Upcoming</span>
-                  <span className="block text-2xl font-black text-[#22c55e] mt-1">{stats.upcoming}</span>
+                <div className="bg-white border border-neutral-200 rounded-3xl p-6 text-left cosmos-shadow">
+                  <span className="text-xs uppercase font-bold text-neutral-500 tracking-wider block">Upcoming Matches</span>
+                  <span className="block text-3xl font-black text-[#FF7A29] mt-1">{stats.upcoming}</span>
                 </div>
               </div>
 
               {/* Menu List - Section 1 */}
-              <div>
-                <h4 className="text-[9px] font-bold text-neutral-600 uppercase tracking-widest mb-2 px-1">Bookings Board</h4>
-                <div className="border border-neutral-900 bg-neutral-950/20 divide-y divide-neutral-900/60">
+              <div className="bg-white border border-neutral-200 rounded-3xl p-6 cosmos-shadow">
+                <h4 className="text-xs font-bold text-[#FF7A29] uppercase tracking-widest mb-4">Bookings &amp; Tickets</h4>
+                <div className="divide-y divide-neutral-100">
                   <button 
                     onClick={() => setCurrentTab('passes')}
-                    className="w-full p-4 flex items-center justify-between text-left hover:bg-neutral-950/60 transition"
+                    className="w-full py-3.5 flex items-center justify-between text-left hover:text-[#FF7A29] transition group"
                   >
-                    <span className="text-xs font-bold text-neutral-300 flex items-center gap-2">
-                      <Clock className="w-4 h-4 text-[#22c55e]" />
-                      My Bookings List
+                    <span className="text-xs font-extrabold text-[#14181F] group-hover:text-[#FF7A29] flex items-center gap-2.5">
+                      <Clock className="w-4 h-4 text-[#FF7A29]" />
+                      My Bookings &amp; Slot Tickets
                     </span>
-                    <ChevronRight className="w-4 h-4 text-neutral-600" />
+                    <ChevronRight className="w-4 h-4 text-neutral-400 group-hover:translate-x-1 transition-transform" />
                   </button>
-
                 </div>
               </div>
 
               {/* Menu List - Section 2 */}
-              <div>
-                <h4 className="text-[9px] font-bold text-neutral-600 uppercase tracking-widest mb-2 px-1">Support & Settings</h4>
-                <div className="border border-neutral-900 bg-neutral-950/20 divide-y divide-neutral-900/60">
+              <div className="bg-white border border-neutral-200 rounded-3xl p-6 cosmos-shadow">
+                <h4 className="text-xs font-bold text-[#2FD9C4] uppercase tracking-widest mb-4">Support &amp; Settings</h4>
+                <div className="divide-y divide-neutral-100">
                   <button 
                     onClick={() => setProfileSub('settings')}
-                    className="w-full p-4 flex items-center justify-between text-left hover:bg-neutral-950/60 transition"
+                    className="w-full py-3.5 flex items-center justify-between text-left hover:text-[#FF7A29] transition group"
                   >
-                    <span className="text-xs font-bold text-neutral-300 flex items-center gap-2">
-                      <Settings className="w-4 h-4 text-[#22c55e]" />
-                      Preferences & Language
+                    <span className="text-xs font-extrabold text-[#14181F] group-hover:text-[#FF7A29] flex items-center gap-2.5">
+                      <Settings className="w-4 h-4 text-[#2FD9C4]" />
+                      Preferences &amp; Language
                     </span>
-                    <ChevronRight className="w-4 h-4 text-neutral-600" />
+                    <ChevronRight className="w-4 h-4 text-neutral-400 group-hover:translate-x-1 transition-transform" />
                   </button>
                   <button 
                     onClick={() => setProfileSub('help')}
-                    className="w-full p-4 flex items-center justify-between text-left hover:bg-neutral-950/60 transition"
+                    className="w-full py-3.5 flex items-center justify-between text-left hover:text-[#FF7A29] transition group"
                   >
-                    <span className="text-xs font-bold text-neutral-300 flex items-center gap-2">
-                      <HelpCircle className="w-4 h-4 text-[#22c55e]" />
-                      Help & Support Desk
+                    <span className="text-xs font-extrabold text-[#14181F] group-hover:text-[#FF7A29] flex items-center gap-2.5">
+                      <HelpCircle className="w-4 h-4 text-[#2FD9C4]" />
+                      Help &amp; Support Desk
                     </span>
-                    <ChevronRight className="w-4 h-4 text-neutral-600" />
+                    <ChevronRight className="w-4 h-4 text-neutral-400 group-hover:translate-x-1 transition-transform" />
                   </button>
                   <button 
                     onClick={() => setProfileSub('faq')}
-                    className="w-full p-4 flex items-center justify-between text-left hover:bg-neutral-950/60 transition"
+                    className="w-full py-3.5 flex items-center justify-between text-left hover:text-[#FF7A29] transition group"
                   >
-                    <span className="text-xs font-bold text-neutral-300 flex items-center gap-2">
-                      <MessageSquare className="w-4 h-4 text-[#22c55e]" />
-                      FAQ & Policies
+                    <span className="text-xs font-extrabold text-[#14181F] group-hover:text-[#FF7A29] flex items-center gap-2.5">
+                      <MessageSquare className="w-4 h-4 text-[#2FD9C4]" />
+                      FAQ &amp; Venue Policies
                     </span>
-                    <ChevronRight className="w-4 h-4 text-neutral-600" />
-                  </button>
-                  <button 
-                    onClick={() => window.open('/admin', '_blank')}
-                    className="w-full p-4 flex items-center justify-between text-left hover:bg-neutral-950/60 transition cursor-pointer"
-                  >
-                    <span className="text-xs font-bold text-neutral-300 flex items-center gap-2">
-                      <Lock className="w-4 h-4 text-neutral-500" />
-                      Admin Control Desk
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-neutral-600" />
+                    <ChevronRight className="w-4 h-4 text-neutral-400 group-hover:translate-x-1 transition-transform" />
                   </button>
                 </div>
               </div>
 
               {/* Menu List - Section 3 */}
-              <div>
-                <h4 className="text-[9px] font-bold text-neutral-600 uppercase tracking-widest mb-2 px-1">Incentives</h4>
-                <div className="border border-neutral-900 bg-neutral-950/20 divide-y divide-neutral-900/60">
+              <div className="bg-white border border-neutral-200 rounded-3xl p-6 cosmos-shadow">
+                <h4 className="text-xs font-bold text-neutral-500 uppercase tracking-widest mb-4">Player Community</h4>
+                <div className="divide-y divide-neutral-100">
                   <button 
                     onClick={() => setProfileSub('invite')}
-                    className="w-full p-4 flex items-center justify-between text-left hover:bg-neutral-950/60 transition"
+                    className="w-full py-3.5 flex items-center justify-between text-left hover:text-[#FF7A29] transition group"
                   >
-                    <span className="text-xs font-bold text-neutral-300 flex items-center gap-2">
-                      <Share2 className="w-4 h-4 text-[#22c55e]" />
-                      Invite a Friend
+                    <span className="text-xs font-extrabold text-[#14181F] group-hover:text-[#FF7A29] flex items-center gap-2.5">
+                      <Share2 className="w-4 h-4 text-[#FF7A29]" />
+                      Invite a Teammate
                     </span>
-                    <ChevronRight className="w-4 h-4 text-neutral-600" />
+                    <ChevronRight className="w-4 h-4 text-neutral-400 group-hover:translate-x-1 transition-transform" />
                   </button>
                   <button 
                     onClick={() => setProfileSub('rate')}
-                    className="w-full p-4 flex items-center justify-between text-left hover:bg-neutral-950/60 transition"
+                    className="w-full py-3.5 flex items-center justify-between text-left hover:text-[#FF7A29] transition group"
                   >
-                    <span className="text-xs font-bold text-neutral-300 flex items-center gap-2">
-                      <Star className="w-4 h-4 text-[#22c55e]" />
+                    <span className="text-xs font-extrabold text-[#14181F] group-hover:text-[#FF7A29] flex items-center gap-2.5">
+                      <Star className="w-4 h-4 text-[#FF7A29]" />
                       Rate Our Application
                     </span>
-                    <ChevronRight className="w-4 h-4 text-neutral-600" />
+                    <ChevronRight className="w-4 h-4 text-neutral-400 group-hover:translate-x-1 transition-transform" />
                   </button>
                 </div>
               </div>
@@ -1917,96 +2936,81 @@ export default function App() {
               <div className="pt-2">
                 <button 
                   onClick={handleSignOut}
-                  className="w-full border border-red-950 bg-red-950/25 hover:bg-red-950/40 text-red-400 font-bold text-xs p-4 flex items-center justify-center gap-2 transition cursor-pointer"
+                  className="w-full bg-[#1E232C] hover:bg-red-600 text-white font-extrabold text-xs uppercase tracking-wider py-4 rounded-2xl flex items-center justify-center gap-2 transition cursor-pointer shadow-md"
                 >
-                  <XCircle className="w-4 h-4 text-red-500" />
-                  Sign Out of Account
+                  <XCircle className="w-4 h-4 text-red-400" />
+                  Sign Out of Player Profile
                 </button>
               </div>
 
             </div>
           ) : null}
 
-          {/* B. PROFILE EDIT PAGE */}
+          {/* B. PROFILE EDIT SUB-SCREEN */}
           {profileSub === 'edit' && (
-            <div className="animate-in fade-in duration-200">
+            <div className="bg-[#1E232C] text-white border border-white/15 rounded-3xl p-6 sm:p-8 cosmos-shadow-dark animate-fade-scale">
               <button 
                 onClick={() => setProfileSub(null)}
                 className="text-xs font-bold uppercase tracking-wider text-neutral-400 mb-6 flex items-center gap-1 hover:text-white"
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
+                <ArrowLeft className="w-3.5 h-3.5" /> Back to Profile Dashboard
               </button>
 
-              <h3 className="text-base font-black text-white uppercase mb-5">Edit Profile</h3>
+              <h3 className="text-2xl font-extrabold uppercase text-white mb-6">Edit Profile Details</h3>
 
-              <form onSubmit={handleProfileSave} className="space-y-4">
+              <form onSubmit={handleProfileSave} className="space-y-5">
                 <div>
-                  <label className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest block mb-1.5">
+                  <label className="text-[11px] font-bold text-neutral-300 uppercase tracking-wider block mb-2">
                     Player Name
                   </label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-neutral-600">
-                      <User className="w-4 h-4" />
-                    </span>
-                    <input
-                      type="text"
-                      required
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      className="w-full bg-[#070707] border border-neutral-900 rounded-none py-3 pl-10 pr-4 text-xs text-white placeholder-neutral-700 focus:outline-none focus:border-[#22c55e] transition"
-                    />
-                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="w-full bg-[#14181F] border border-white/15 rounded-xl p-3.5 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-[#FF7A29] transition"
+                  />
                 </div>
 
                 <div>
-                  <label className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest block mb-1.5">
-                    Email Address <span className="text-[8px] text-neutral-600 font-normal">(Optional)</span>
+                  <label className="text-[11px] font-bold text-neutral-300 uppercase tracking-wider block mb-2">
+                    Email Address <span className="text-[10px] text-neutral-400 font-normal">(Optional)</span>
                   </label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-neutral-600">
-                      <Mail className="w-4 h-4" />
-                    </span>
-                    <input
-                      type="email"
-                      value={editEmail}
-                      onChange={(e) => setEditEmail(e.target.value)}
-                      placeholder="name@example.com"
-                      className="w-full bg-[#070707] border border-neutral-900 rounded-none py-3 pl-10 pr-4 text-xs text-white placeholder-neutral-700 focus:outline-none focus:border-[#22c55e] transition"
-                    />
-                  </div>
+                  <input
+                    type="email"
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    placeholder="name@example.com"
+                    className="w-full bg-[#14181F] border border-white/15 rounded-xl p-3.5 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-[#FF7A29] transition"
+                  />
                 </div>
 
                 <div>
-                  <label className="text-[9px] font-bold text-neutral-600 uppercase tracking-widest block mb-1.5">
-                    Phone Number
+                  <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-2">
+                    Phone Number (Verified)
                   </label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-neutral-600">
-                      <Lock className="w-4 h-4" />
-                    </span>
-                    <input
-                      type="text"
-                      disabled
-                      value={profile.phone}
-                      className="w-full bg-neutral-950 border border-neutral-900 rounded-none py-3 pl-10 pr-4 text-xs text-neutral-500 cursor-not-allowed select-none"
-                    />
-                  </div>
-                  <span className="text-[8px] text-neutral-600 block mt-1">Phone number is locked (linked to OTP login profile).</span>
+                  <input
+                    type="text"
+                    disabled
+                    value={profile.phone}
+                    className="w-full bg-[#14181F]/50 border border-white/5 rounded-xl p-3.5 text-xs text-neutral-500 cursor-not-allowed select-none"
+                  />
+                  <span className="text-[10px] text-neutral-500 block mt-1">Phone number is locked (linked to OTP login profile).</span>
                 </div>
 
-                <div className="flex gap-3 pt-3">
+                <div className="flex gap-4 pt-4">
                   <button
                     type="button"
                     onClick={() => setProfileSub(null)}
-                    className="flex-1 py-3 border border-neutral-900 text-neutral-500 hover:text-white font-bold text-xs uppercase tracking-wider rounded-none"
+                    className="flex-1 py-3.5 border border-white/15 text-neutral-300 hover:text-white font-bold text-xs uppercase tracking-wider rounded-xl transition"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 py-3 bg-[#22c55e] text-black font-extrabold text-xs uppercase tracking-wider rounded-none shadow-[2px_2px_0px_#000] hover:bg-[#1db252] transition"
+                    className="flex-1 py-3.5 bg-[#FF7A29] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl hover:bg-[#ff8a42] transition shadow-lg"
                   >
-                    Save Edits
+                    Save Changes
                   </button>
                 </div>
               </form>
@@ -2015,43 +3019,44 @@ export default function App() {
 
           {/* C. FAQ SUB-SCREEN */}
           {profileSub === 'faq' && (
-            <div className="animate-in fade-in duration-200">
+            <div className="bg-[#1E232C] text-white border border-white/15 rounded-3xl p-6 sm:p-8 cosmos-shadow-dark animate-fade-scale">
               <button 
                 onClick={() => setProfileSub(null)}
                 className="text-xs font-bold uppercase tracking-wider text-neutral-400 mb-6 flex items-center gap-1 hover:text-white"
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
+                <ArrowLeft className="w-3.5 h-3.5" /> Back to Profile Dashboard
               </button>
 
-              <h3 className="text-base font-black text-white uppercase mb-4">Frequently Asked Questions</h3>
+              <h3 className="text-2xl font-extrabold uppercase text-white mb-2">Frequently Asked Questions</h3>
+              <p className="text-xs text-neutral-400 mb-6">Cosmos Sports City venue policies &amp; court rules</p>
 
-              <div className="space-y-3">
+              <div className="space-y-4">
                 {[
                   {
-                    q: "What is the cancellation policy?",
-                    a: "All bookings are final. Advance payments are non-refundable once a slot is confirmed."
+                    q: "What is the booking cancellation policy?",
+                    a: "All turf bookings are final. Advance payments lock your court time and are non-refundable once confirmed."
                   },
                   {
                     q: "What payment methods do you accept?",
-                    a: "We accept all major UPI applications (GPay, PhonePe, Paytm), net banking, and direct debit/credit cards at the turf counter."
+                    a: "We accept all major UPI apps (GPay, PhonePe, Paytm), net banking, and cash/card at the Favrolls Cafe counter."
                   },
                   {
-                    q: "Is the turf open during rain?",
-                    a: "Yes! Our high-grade artificial turf has an advanced drainage system and remains fully open and playable during light and moderate rainfall."
+                    q: "Is the football turf open during rain?",
+                    a: "Yes! Our FIFA-grade turf features an advanced sub-surface drainage system and stays fully playable during rainfall."
                   }
                 ].map((item, idx) => {
                   const isOpen = openFaqIdx === idx;
                   return (
-                    <div key={idx} className="border border-neutral-900 bg-neutral-950/20">
+                    <div key={idx} className="border border-white/10 rounded-2xl bg-[#14181F] overflow-hidden">
                       <button
                         onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                        className="w-full p-4 flex justify-between items-center text-left text-xs font-bold text-neutral-300 hover:text-white transition"
+                        className="w-full p-4 flex justify-between items-center text-left text-xs font-bold text-white hover:text-[#FF7A29] transition"
                       >
                         <span>{item.q}</span>
-                        <ChevronRight className={`w-4 h-4 text-neutral-600 transition-transform ${isOpen ? 'rotate-90 text-[#22c55e]' : ''}`} />
+                        <ChevronRight className={`w-4 h-4 text-neutral-400 transition-transform ${isOpen ? 'rotate-90 text-[#FF7A29]' : ''}`} />
                       </button>
                       {isOpen && (
-                        <div className="p-4 pt-0 text-[10px] leading-relaxed text-neutral-500 border-t border-neutral-900/60">
+                        <div className="p-4 pt-0 text-xs leading-relaxed text-neutral-300 border-t border-white/5">
                           {item.a}
                         </div>
                       )}
@@ -2064,64 +3069,64 @@ export default function App() {
 
           {/* D. HELP & SUPPORT SUB-SCREEN */}
           {profileSub === 'help' && (
-            <div className="animate-in fade-in duration-200">
+            <div className="bg-[#1E232C] text-white border border-white/15 rounded-3xl p-6 sm:p-8 cosmos-shadow-dark animate-fade-scale">
               <button 
                 onClick={() => setProfileSub(null)}
                 className="text-xs font-bold uppercase tracking-wider text-neutral-400 mb-6 flex items-center gap-1 hover:text-white"
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
+                <ArrowLeft className="w-3.5 h-3.5" /> Back to Profile Dashboard
               </button>
 
-              <h3 className="text-base font-black text-white uppercase mb-2">Help & Support</h3>
-              <p className="text-[10px] text-neutral-500 mb-6">Need support? Contact the turf management directly or leave a message below.</p>
+              <h3 className="text-2xl font-extrabold uppercase text-white mb-2">Help &amp; Support Desk</h3>
+              <p className="text-xs text-neutral-400 mb-6">Contact Cosmos Sports City counter management directly</p>
 
-              <div className="grid grid-cols-2 gap-4 mb-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
                 <a
-                  href="https://wa.me/919876543210?text=Hello%20Golden%20Arm%20Turf%20support"
+                  href="https://wa.me/919876543210?text=Hello%20Cosmos%20Sports%20City%20support"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="p-4 border border-neutral-900 bg-neutral-950/40 text-center flex flex-col items-center hover:border-[#22c55e] transition"
+                  className="p-5 border border-white/15 rounded-2xl bg-[#14181F] text-center flex flex-col items-center hover:border-[#2FD9C4] transition group"
                 >
-                  <MessageSquare className="w-6 h-6 text-[#22c55e] mb-2" />
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-300">WhatsApp Help</span>
-                  <span className="text-[8px] text-neutral-600 mt-1">Instant Response</span>
+                  <MessageSquare className="w-7 h-7 text-[#2FD9C4] mb-2 group-hover:scale-110 transition-transform" />
+                  <span className="text-xs font-bold uppercase tracking-wider text-white">WhatsApp Helpline</span>
+                  <span className="text-[10px] text-neutral-400 mt-1">Instant Response Desk</span>
                 </a>
                 <a
                   href="tel:+919876543210"
-                  className="p-4 border border-neutral-900 bg-neutral-950/40 text-center flex flex-col items-center hover:border-[#22c55e] transition"
+                  className="p-5 border border-white/15 rounded-2xl bg-[#14181F] text-center flex flex-col items-center hover:border-[#FF7A29] transition group"
                 >
-                  <Phone className="w-6 h-6 text-[#22c55e] mb-2" />
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-300">Call Counter</span>
-                  <span className="text-[8px] text-neutral-600 mt-1">Direct Helpline</span>
+                  <Phone className="w-7 h-7 text-[#FF7A29] mb-2 group-hover:scale-110 transition-transform" />
+                  <span className="text-xs font-bold uppercase tracking-wider text-white">Call Counter</span>
+                  <span className="text-[10px] text-neutral-400 mt-1">Direct Venue Line</span>
                 </a>
               </div>
 
-              <div className="border border-neutral-900 p-5 bg-neutral-950/20">
-                <h4 className="text-xs font-bold text-neutral-300 uppercase mb-4">Send a Support Message</h4>
+              <div className="border border-white/10 rounded-2xl p-6 bg-[#14181F]">
+                <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-4">Send a Support Ticket</h4>
                 {supportSuccess && (
-                  <div className="p-3 mb-4 border border-[#22c55e]/20 bg-[#22c55e]/10 text-[10px] text-[#22c55e] font-bold">
+                  <div className="p-4 mb-4 border border-[#2FD9C4]/30 bg-[#2FD9C4]/10 rounded-xl text-xs text-[#2FD9C4] font-bold">
                     {supportSuccess}
                   </div>
                 )}
                 <form onSubmit={handleSupportSubmit} className="space-y-4">
                   <div>
-                    <label className="text-[8px] font-bold text-neutral-500 uppercase tracking-widest block mb-1">
-                      Your Issue or Inquiry
+                    <label className="text-[11px] font-bold text-neutral-300 uppercase tracking-wider block mb-2">
+                      Message
                     </label>
                     <textarea
                       required
                       rows="4"
                       value={supportMessage}
                       onChange={(e) => setSupportMessage(e.target.value)}
-                      placeholder="Type your message here..."
-                      className="w-full bg-[#070707] border border-neutral-900 rounded-none p-3 text-xs text-white placeholder-neutral-700 focus:outline-none focus:border-[#22c55e] transition"
+                      placeholder="Type your question or issue here..."
+                      className="w-full bg-[#1E232C] border border-white/15 rounded-xl p-3.5 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-[#2FD9C4] transition"
                     ></textarea>
                   </div>
                   <button
                     type="submit"
-                    className="w-full py-3 bg-[#22c55e] text-black font-extrabold text-xs uppercase tracking-wider rounded-none shadow-[2px_2px_0px_#000] hover:bg-[#1db252] transition"
+                    className="w-full py-3.5 bg-[#2FD9C4] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl hover:bg-[#4fe5d3] transition shadow-lg"
                   >
-                    Submit Ticket
+                    Submit Support Ticket
                   </button>
                 </form>
               </div>
@@ -2130,113 +3135,92 @@ export default function App() {
 
           {/* E. SETTINGS SUB-SCREEN */}
           {profileSub === 'settings' && (
-            <div className="animate-in fade-in duration-200">
+            <div className="bg-[#1E232C] text-white border border-white/15 rounded-3xl p-6 sm:p-8 cosmos-shadow-dark animate-fade-scale">
               <button 
                 onClick={() => setProfileSub(null)}
                 className="text-xs font-bold uppercase tracking-wider text-neutral-400 mb-6 flex items-center gap-1 hover:text-white"
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
+                <ArrowLeft className="w-3.5 h-3.5" /> Back to Profile Dashboard
               </button>
 
-              <h3 className="text-base font-black text-white uppercase mb-5">App Settings</h3>
+              <h3 className="text-2xl font-extrabold uppercase text-white mb-6">App Preferences</h3>
 
-              <div className="space-y-5">
+              <div className="space-y-6">
                 <div>
-                  <h4 className="text-[9px] font-bold text-neutral-600 uppercase tracking-widest mb-2.5 px-1">Notification Preferences</h4>
-                  <div className="border border-neutral-900 bg-neutral-950/20 divide-y divide-neutral-900/60 p-1">
+                  <h4 className="text-xs font-bold text-[#FF7A29] uppercase tracking-wider mb-3">Notification Preferences</h4>
+                  <div className="border border-white/10 rounded-2xl bg-[#14181F] divide-y divide-white/5 p-2">
                     <div className="p-3.5 flex justify-between items-center">
                       <div>
-                        <span className="text-xs font-bold text-neutral-300 block">SMS Alerts</span>
-                        <span className="text-[8px] text-neutral-600">Receive booking confirmations via SMS</span>
+                        <span className="text-xs font-bold text-white block">SMS Notifications</span>
+                        <span className="text-[10px] text-neutral-400">Receive booking confirmations via SMS</span>
                       </div>
                       <input 
                         type="checkbox" 
                         checked={settingsSMS} 
                         onChange={() => setSettingsSMS(!settingsSMS)}
-                        className="w-4 h-4 accent-[#22c55e] bg-neutral-950 border-neutral-900 cursor-pointer"
+                        className="w-4 h-4 accent-[#FF7A29] cursor-pointer"
                       />
                     </div>
                     <div className="p-3.5 flex justify-between items-center">
                       <div>
-                        <span className="text-xs font-bold text-neutral-300 block">WhatsApp Messages</span>
-                        <span className="text-[8px] text-neutral-600">Send vouchers directly to WhatsApp</span>
+                        <span className="text-xs font-bold text-white block">WhatsApp Vouchers</span>
+                        <span className="text-[10px] text-neutral-400">Send tickets directly to WhatsApp</span>
                       </div>
                       <input 
                         type="checkbox" 
                         checked={settingsWA} 
                         onChange={() => setSettingsWA(!settingsWA)}
-                        className="w-4 h-4 accent-[#22c55e] bg-neutral-950 border-neutral-900 cursor-pointer"
+                        className="w-4 h-4 accent-[#FF7A29] cursor-pointer"
                       />
                     </div>
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-[9px] font-bold text-neutral-600 uppercase tracking-widest block mb-2 px-1">
+                  <label className="text-xs font-bold text-[#2FD9C4] uppercase tracking-wider block mb-2">
                     Application Language
                   </label>
                   <select
                     value={settingsLang}
                     onChange={(e) => setSettingsLang(e.target.value)}
-                    className="w-full bg-neutral-950 border border-neutral-900 rounded-none p-3 text-xs text-white focus:outline-none focus:border-[#22c55e]"
+                    className="w-full bg-[#14181F] border border-white/15 rounded-xl p-3.5 text-xs text-white focus:outline-none focus:border-[#2FD9C4]"
                   >
                     <option value="english">English</option>
                     <option value="malayalam">മലയാളം (Malayalam)</option>
                   </select>
                 </div>
-
-                <div className="border-t border-neutral-900 pt-5">
-                  <h4 className="text-[9px] font-bold text-neutral-600 uppercase tracking-widest mb-2 px-1">Linked Account</h4>
-                  <div className="border border-neutral-900 bg-neutral-950/20 p-4">
-                    <span className="text-[9px] text-neutral-500 uppercase block font-bold">Linked Phone Number</span>
-                    <span className="text-xs font-bold text-white mt-1 block">{profile.phone}</span>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => {
-                    if (confirm('Confirm log out from current profile? (This clears local storage settings)')) {
-                      localStorage.clear();
-                      window.location.reload();
-                    }
-                  }}
-                  className="w-full py-4 border border-red-500 text-red-500 font-bold text-xs uppercase tracking-wider rounded-none hover:bg-red-500/5 transition mt-6"
-                >
-                  Log Out Profile
-                </button>
               </div>
             </div>
           )}
 
           {/* G. INVITE A FRIEND */}
           {profileSub === 'invite' && (
-            <div className="animate-in fade-in duration-200">
+            <div className="bg-[#1E232C] text-white border border-white/15 rounded-3xl p-6 sm:p-8 cosmos-shadow-dark animate-fade-scale text-center">
               <button 
                 onClick={() => setProfileSub(null)}
-                className="text-xs font-bold uppercase tracking-wider text-neutral-400 mb-6 flex items-center gap-1 hover:text-white"
+                className="text-xs font-bold uppercase tracking-wider text-neutral-400 mb-6 flex items-center gap-1 hover:text-white text-left"
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
+                <ArrowLeft className="w-3.5 h-3.5" /> Back to Profile Dashboard
               </button>
 
-              <h3 className="text-base font-black text-white uppercase mb-2">Invite a Friend</h3>
-              <p className="text-[10px] text-neutral-500 mb-6">Invite friends to play and book at Golden Arm Turf.</p>
-
-              <div className="border border-neutral-900 bg-neutral-950/20 p-5 text-center flex flex-col items-center">
-                <Share2 className="w-10 h-10 text-[#22c55e] mb-3" />
-                <h4 className="text-xs font-bold text-white uppercase mb-1">Referral Invitation</h4>
-                <p className="text-[10px] text-neutral-500 mb-5 max-w-[220px]">
-                  Copy the referral link below and send it to your football group.
+              <div className="max-w-md mx-auto py-4">
+                <div className="w-14 h-14 rounded-2xl bg-[#FF7A29]/10 border border-[#FF7A29]/30 text-[#FF7A29] flex items-center justify-center mx-auto mb-4">
+                  <Share2 className="w-7 h-7" />
+                </div>
+                <h3 className="text-2xl font-extrabold uppercase text-white mb-2">Invite Teammates</h3>
+                <p className="text-xs text-neutral-400 mb-6">
+                  Share the Cosmos Sports City booking link with your match group.
                 </p>
 
-                <div className="w-full bg-[#070707] border border-neutral-900 p-3 text-[10px] font-mono text-neutral-400 text-left select-all mb-4 break-all">
-                  Hey! Play at Golden Arm Turf. Book slots here: http://localhost:5173/
+                <div className="w-full bg-[#14181F] border border-white/15 p-4 rounded-2xl text-xs font-mono text-neutral-300 text-left select-all mb-5 break-all">
+                  Hey! Book our next football or badminton match at Cosmos Sports City here: http://localhost:5173/
                 </div>
 
                 <button
                   onClick={handleInviteCopy}
-                  className="w-full py-3 bg-[#22c55e] text-black font-extrabold text-xs uppercase tracking-wider rounded-none shadow-[2px_2px_0px_#000]"
+                  className="w-full py-4 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-lg"
                 >
-                  {inviteCopied ? 'Link Copied!' : 'Copy Referral Message'}
+                  {inviteCopied ? 'Link Copied to Clipboard!' : 'Copy Invitation Link'}
                 </button>
               </div>
             </div>
@@ -2244,108 +3228,77 @@ export default function App() {
 
           {/* H. RATE OUR APP */}
           {profileSub === 'rate' && (
-            <div className="animate-in fade-in duration-200">
+            <div className="bg-[#1E232C] text-white border border-white/15 rounded-3xl p-6 sm:p-8 cosmos-shadow-dark animate-fade-scale text-center">
               <button 
                 onClick={() => setProfileSub(null)}
-                className="text-xs font-bold uppercase tracking-wider text-neutral-400 mb-6 flex items-center gap-1 hover:text-white"
+                className="text-xs font-bold uppercase tracking-wider text-neutral-400 mb-6 flex items-center gap-1 hover:text-white text-left"
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
+                <ArrowLeft className="w-3.5 h-3.5" /> Back to Profile Dashboard
               </button>
 
-              <h3 className="text-base font-black text-white uppercase mb-2">Rate Us</h3>
-              <p className="text-[10px] text-neutral-500 mb-6">Your feedback helps us provide a better playing experience.</p>
+              <div className="max-w-md mx-auto py-4">
+                <h3 className="text-2xl font-extrabold uppercase text-white mb-2">Rate Your Experience</h3>
+                <p className="text-xs text-neutral-400 mb-6">Your feedback helps us continuously elevate our venue &amp; booking app.</p>
 
-              <div className="border border-neutral-900 p-5 bg-neutral-950/20">
                 {ratingSubmitted ? (
-                  <div className="py-8 text-center flex flex-col items-center">
-                    <CheckCircle className="w-12 h-12 text-[#22c55e] mb-3" />
-                    <h4 className="text-xs font-bold text-white uppercase mb-1">Thank you!</h4>
-                    <p className="text-[10px] text-neutral-500">Your feedback has been submitted successfully.</p>
+                  <div className="py-8 bg-[#14181F] border border-white/10 rounded-2xl">
+                    <CheckCircle2 className="w-12 h-12 text-[#2FD9C4] mx-auto mb-3" />
+                    <h4 className="text-lg font-bold text-white uppercase mb-1">Thank You!</h4>
+                    <p className="text-xs text-neutral-400">Your feedback has been submitted successfully.</p>
                   </div>
                 ) : (
-                  <form onSubmit={handleRatingSubmit} className="space-y-5">
+                  <form onSubmit={handleRatingSubmit} className="space-y-6 bg-[#14181F] border border-white/10 p-6 rounded-2xl text-left">
                     <div>
-                      <label className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest block mb-2 px-1">
-                        Select Rating
+                      <label className="text-xs font-bold text-neutral-300 uppercase tracking-wider block mb-3 text-center">
+                        Select Star Rating
                       </label>
-                      <div className="flex gap-2">
+                      <div className="flex justify-center gap-3">
                         {[1, 2, 3, 4, 5].map((star) => (
                           <button
-                            key={star}
                             type="button"
-                            onClick={() => setRatingVal(star)}
-                            className="p-1 hover:scale-110 transition"
+                            key={star}
+                            onClick={() => setUserRating(star)}
+                            className={`p-2 rounded-xl border transition-all ${
+                              userRating >= star
+                                ? 'bg-[#FF7A29]/20 border-[#FF7A29] text-[#FF7A29] scale-110'
+                                : 'bg-[#1E232C] border-white/10 text-neutral-500'
+                            }`}
                           >
-                            <Star className={`w-8 h-8 ${star <= ratingVal ? 'text-[#22c55e] fill-[#22c55e]' : 'text-neutral-700'}`} />
+                            <Star className="w-6 h-6 fill-current" />
                           </button>
                         ))}
                       </div>
                     </div>
 
                     <div>
-                      <label className="text-[8px] font-bold text-neutral-500 uppercase tracking-widest block mb-1">
-                        Review / Suggestions
+                      <label className="text-[11px] font-bold text-neutral-300 uppercase tracking-wider block mb-2">
+                        Comments or Suggestions
                       </label>
                       <textarea
                         rows="3"
                         value={ratingFeedback}
                         onChange={(e) => setRatingFeedback(e.target.value)}
-                        placeholder="Tell us what you think..."
-                        className="w-full bg-[#070707] border border-neutral-900 rounded-none p-3 text-xs text-white placeholder-neutral-700 focus:outline-none focus:border-[#22c55e] transition"
+                        placeholder="Tell us what you liked or how we can improve..."
+                        className="w-full bg-[#1E232C] border border-white/15 rounded-xl p-3.5 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-[#FF7A29] transition"
                       ></textarea>
                     </div>
 
                     <button
                       type="submit"
-                      className="w-full py-3 bg-[#22c55e] text-black font-extrabold text-xs uppercase tracking-wider rounded-none shadow-[2px_2px_0px_#000] hover:bg-[#1db252] transition"
+                      disabled={userRating === 0}
+                      className="w-full py-3.5 bg-[#FF7A29] hover:bg-[#ff8a42] disabled:opacity-50 text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-lg"
                     >
-                      Submit Feedback
+                      Submit Application Rating
                     </button>
                   </form>
                 )}
               </div>
             </div>
           )}
-
         </main>
       )}
 
-      {/* --- FIXED BOTTOM NAVIGATION BAR --- */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 flex justify-center pb-2 pointer-events-none">
-        <div className="pointer-events-auto">
-          <Dock 
-            items={[
-              { 
-                icon: <Clock className={`w-5 h-5 ${currentTab === 'home' ? 'text-[#22c55e]' : 'text-neutral-400'}`} />, 
-                label: 'Home', 
-                className: currentTab === 'home' ? 'active-tab' : '',
-                onClick: () => { setCurrentTab('home'); setProfileSub(null); setConfirmedBooking(null); } 
-              },
-              { 
-                icon: <Calendar className={`w-5 h-5 ${currentTab === 'book' ? 'text-[#22c55e]' : 'text-neutral-400'}`} />, 
-                label: 'Book', 
-                className: currentTab === 'book' ? 'active-tab' : '',
-                onClick: () => { setCurrentTab('book'); setProfileSub(null); setConfirmedBooking(null); } 
-              },
-              { 
-                icon: <History className={`w-5 h-5 ${currentTab === 'passes' ? 'text-[#22c55e]' : 'text-neutral-400'}`} />, 
-                label: 'Passes', 
-                className: currentTab === 'passes' ? 'active-tab' : '',
-                onClick: () => { setCurrentTab('passes'); setProfileSub(null); } 
-              },
-              { 
-                icon: <User className={`w-5 h-5 ${currentTab === 'profile' ? 'text-[#22c55e]' : 'text-neutral-400'}`} />, 
-                label: 'Profile', 
-                className: currentTab === 'profile' ? 'active-tab' : '',
-                onClick: () => { setCurrentTab('profile'); setProfileSub(null); setConfirmedBooking(null); } 
-              },
-            ]}
-            panelHeight={64}
-            baseItemSize={46}
-            magnification={64}
-          />
-        </div>
-      </div>
+
 
       {/* --- PHOTO LIGHTBOX PORTAL OVERLAY --- */}
       {lightboxOpen && (
@@ -2397,114 +3350,559 @@ export default function App() {
 
       {/* BOOKING MODAL (BOTTOM DRAWER) */}
       {selectedSlot && (holdData ? holdTimeLeft > 0 : true) && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-xs z-50 flex items-end justify-center p-4">
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div className="absolute inset-0" onClick={handleCloseBooking}></div>
 
-          <div className="w-full max-w-sm bg-neutral-950 border border-neutral-800 rounded-none relative z-10 p-5 transform translate-y-0 transition duration-300 animate-in slide-in-from-bottom duration-300">
-            
-            <div className="mb-4 pb-3 border-b border-neutral-900">
-              <span className="text-[9px] font-bold text-[#22c55e] uppercase tracking-widest">
-                Slot Reservation
-              </span>
-              <h3 className="text-lg font-black text-white mt-1 uppercase">
-                {formatTime12h(selectedSlot.start_time)} to {formatTime12h(selectedSlot.end_time)}
-              </h3>
-              <p className="text-[10px] text-neutral-400 mt-1 uppercase font-semibold">
-                Date: {formatDateDisplayShort(selectedSlot.date)}
-              </p>
-            </div>
+          <div className="w-full sm:max-w-md bg-[#0F1318] border-t sm:border border-white/10 sm:rounded-3xl relative z-10 overflow-hidden shadow-[0_-8px_60px_rgba(0,0,0,0.8)] sm:shadow-[0_0_80px_rgba(0,0,0,0.9)] animate-in slide-in-from-bottom duration-300">
 
-            {bookingError && (
-              <div className="p-3 mb-4 border border-red-950 bg-red-950/20 text-xs text-red-500 font-bold">
-                {bookingError}
-              </div>
-            )}
+            {/* Gradient accent top bar */}
+            <div className="h-1 w-full bg-gradient-to-r from-[#22c55e] via-[#2FD9C4] to-[#22c55e]" />
 
-            {bookingLoading && !holdData ? (
-              <div className="flex flex-col items-center justify-center py-8">
-                <Loader2 className="w-6 h-6 text-[#22c55e] animate-spin mb-2" />
-                <p className="text-[10px] text-neutral-500 uppercase tracking-widest font-bold">Reserving your slot...</p>
-              </div>
-            ) : holdData ? (
-              <form onSubmit={handleBookingSubmit} className="space-y-4">
-                {/* Hold Timer Alert Banner */}
-                <div className="p-2.5 border border-amber-950/60 bg-amber-950/10 text-amber-500 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
-                  <span className="flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-amber-500" /> Slot held for payment
+            <div className="p-6">
+              {/* Header */}
+              <div className="mb-5">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-black uppercase tracking-[0.2em] text-[#22c55e]">
+                    ⚽ Slot Reservation
                   </span>
-                  <span className="font-mono text-xs">
-                    {Math.floor(holdTimeLeft / 60)}:{(holdTimeLeft % 60).toString().padStart(2, '0')}
-                  </span>
+                  <button onClick={handleCloseBooking} className="text-neutral-500 hover:text-white transition p-1 rounded-full hover:bg-white/10">
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
+                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                  {formatTime12h(selectedSlot.start_time)}
+                  <span className="text-neutral-500 mx-2 font-light">→</span>
+                  {formatTime12h(selectedSlot.end_time)}
+                </h3>
+                <p className="text-xs text-neutral-400 mt-1 font-semibold">
+                  📅 {formatDateDisplayShort(selectedSlot.date)} • FIFA-Grade Turf · Cosmos Sports City
+                </p>
+              </div>
 
-                {/* Player details */}
-                <div className="space-y-2 bg-neutral-900/20 border border-neutral-900 p-3">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-[8px] font-bold text-neutral-600 uppercase tracking-widest">Player</span>
-                    <span className="font-black text-white uppercase">{user?.name}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-[8px] font-bold text-neutral-600 uppercase tracking-widest">Phone</span>
-                    <span className="font-bold text-neutral-400">+91 {user?.phone}</span>
-                  </div>
+              {bookingError && (
+                <div className="p-3 mb-4 rounded-xl border border-red-500/30 bg-red-500/10 text-xs text-red-400 font-bold flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" /> {bookingError}
                 </div>
+              )}
 
-                {/* Payment Breakdown Box */}
-                <div className="bg-neutral-950 border border-[#22c55e]/20 p-3.5 space-y-2.5">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-[9px] font-bold text-neutral-400 uppercase tracking-wider">Total Slot Price</span>
-                    <span className="font-bold text-white">₹{holdData.totalAmount}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-xs border-b border-neutral-900 pb-2">
-                    <span className="text-[9px] font-bold text-[#22c55e] uppercase tracking-wider flex items-center gap-1">
-                      Advance Due Now ({holdData.advancePct}%)
+              {bookingLoading && !holdData ? (
+                <div className="flex flex-col items-center justify-center py-12">
+                  <div className="w-12 h-12 rounded-full border-2 border-[#22c55e]/30 border-t-[#22c55e] animate-spin mb-4" />
+                  <p className="text-xs text-neutral-400 uppercase tracking-widest font-bold">Reserving your slot...</p>
+                </div>
+              ) : holdData ? (
+                <form onSubmit={handleBookingSubmit} className="space-y-4">
+
+                  {/* Timer Badge */}
+                  <div className="flex items-center justify-between bg-amber-500/10 border border-amber-500/25 rounded-2xl px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <div className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                      <span className="text-[10px] font-black uppercase tracking-widest text-amber-400">Slot Held For Payment</span>
+                    </div>
+                    <span className="font-mono text-sm font-black text-amber-300 bg-amber-500/20 px-3 py-1 rounded-lg">
+                      {Math.floor(holdTimeLeft / 60)}:{(holdTimeLeft % 60).toString().padStart(2, '0')}
                     </span>
-                    <span className="font-black text-[#22c55e] text-sm">₹{holdData.advanceAmount}</span>
                   </div>
-                  <div className="flex justify-between items-center text-xs pt-1">
-                    <span className="text-[9px] font-bold text-neutral-400 uppercase tracking-wider">Balance at Venue</span>
-                    <span className="font-bold text-neutral-300">₹{holdData.balanceAmount}</span>
-                  </div>
-                </div>
 
-                <div className="flex gap-3 pt-2">
+                  {/* Player Info */}
+                  <div className="bg-white/5 border border-white/8 rounded-2xl p-4 flex items-center justify-between">
+                    <div>
+                      <p className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest mb-1">Player</p>
+                      <p className="text-sm font-black text-white uppercase">{user?.name}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest mb-1">Phone</p>
+                      <p className="text-sm font-bold text-neutral-300">+91 {user?.phone}</p>
+                    </div>
+                  </div>
+
+                  {/* Payment Breakdown */}
+                  <div className="bg-white/5 border border-white/8 rounded-2xl overflow-hidden">
+                    <div className="flex justify-between items-center px-4 py-3">
+                      <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Total Slot Price</span>
+                      <span className="font-bold text-white text-sm">₹{holdData.totalAmount}</span>
+                    </div>
+
+                    {/* Perforated divider */}
+                    <div className="flex items-center gap-1 px-4">
+                      {Array.from({ length: 30 }).map((_, i) => (
+                        <div key={i} className="flex-1 h-px bg-white/10" />
+                      ))}
+                    </div>
+
+                    <div className="flex justify-between items-center px-4 py-3">
+                      <div>
+                        <span className="text-[10px] font-black text-[#22c55e] uppercase tracking-wider block">Advance Due Now</span>
+                        <span className="text-[9px] text-neutral-500 font-semibold">{holdData.advancePct}% online payment</span>
+                      </div>
+                      <span className="font-black text-[#22c55e] text-xl">₹{holdData.advanceAmount}</span>
+                    </div>
+
+                    <div className="flex items-center gap-1 px-4">
+                      {Array.from({ length: 30 }).map((_, i) => (
+                        <div key={i} className="flex-1 h-px bg-white/10" />
+                      ))}
+                    </div>
+
+                    <div className="flex justify-between items-center px-4 py-3">
+                      <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Balance at Venue</span>
+                      <span className="font-bold text-neutral-300 text-sm">₹{holdData.balanceAmount}</span>
+                    </div>
+                  </div>
+
+                  {/* Action Buttons */}
+                  <div className="flex gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={handleCloseBooking}
+                      className="flex-1 py-3.5 rounded-2xl border border-white/10 text-neutral-400 hover:text-white hover:border-white/25 font-bold text-xs uppercase tracking-wider transition"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={bookingLoading || holdTimeLeft <= 0}
+                      className="flex-[2] py-3.5 rounded-2xl bg-gradient-to-r from-[#22c55e] to-[#16a34a] hover:from-[#16a34a] hover:to-[#15803d] disabled:opacity-40 text-black font-extrabold text-xs uppercase tracking-wider shadow-[0_4px_20px_rgba(34,197,94,0.35)] transition flex items-center justify-center gap-2"
+                    >
+                      {bookingLoading ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Processing...
+                        </>
+                      ) : (
+                        <>Pay Advance ₹{holdData.advanceAmount} →</>
+                      )}
+                    </button>
+                  </div>
+
+                  <p className="text-[9px] text-neutral-600 text-center font-medium pt-1">
+                    🔒 Secure payment · Balance ₹{holdData.balanceAmount} paid at Cosmos Sports City
+                  </p>
+                </form>
+              ) : (
+                <div className="pt-2 text-center">
                   <button
                     type="button"
                     onClick={handleCloseBooking}
-                    className="flex-1 py-3 border border-neutral-900 text-neutral-500 hover:text-white font-bold text-xs uppercase tracking-wider rounded-none transition"
+                    className="w-full py-3.5 rounded-2xl bg-white/5 hover:bg-white/10 text-white font-bold text-xs uppercase tracking-wider transition"
                   >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={bookingLoading || holdTimeLeft <= 0}
-                    className="flex-2 py-3 bg-[#22c55e] hover:bg-[#1db252] disabled:opacity-50 text-black font-extrabold text-xs uppercase tracking-wider rounded-none shadow-[2px_2px_0px_#000] transition flex items-center justify-center gap-1.5"
-                  >
-                    {bookingLoading ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> PAYING...
-                      </>
-                    ) : (
-                      `PAY ADVANCE ₹${holdData.advanceAmount}`
-                    )}
+                    Close
                   </button>
                 </div>
-              </form>
-            ) : (
-              <div className="pt-2 text-center">
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+
+      {/* MEMBERSHIP INQUIRY MODAL */}
+      {membershipModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#1E232C] text-white border border-white/15 rounded-3xl p-6 sm:p-8 max-w-md w-full cosmos-shadow-dark relative animate-fade-scale">
+            <button
+              onClick={() => { setMembershipModalOpen(false); setMembershipSuccess(false); }}
+              className="absolute top-5 right-5 text-neutral-400 hover:text-white p-1"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            {membershipSuccess ? (
+              <div className="text-center py-6">
+                <CheckCircle2 className="w-12 h-12 text-[#2FD9C4] mx-auto mb-3" />
+                <h3 className="text-xl font-bold uppercase tracking-tight mb-2">Inquiry Submitted!</h3>
+                <p className="text-xs text-neutral-300 mb-6">
+                  Thank you, {membershipForm.name || 'Member'}! Our Cosmos Sports City membership team will call you at {membershipForm.phone} shortly with pass details.
+                </p>
                 <button
-                  type="button"
-                  onClick={handleCloseBooking}
-                  className="w-full py-3 bg-neutral-900 hover:bg-neutral-850 text-white font-bold text-xs uppercase tracking-wider rounded-none transition"
+                  onClick={() => { setMembershipModalOpen(false); setMembershipSuccess(false); }}
+                  className="w-full py-3 bg-[#FF7A29] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl hover:bg-[#ff8a42] transition"
                 >
-                  Close
+                  Done
                 </button>
               </div>
+            ) : (
+              <form onSubmit={(e) => { e.preventDefault(); setMembershipSuccess(true); }}>
+                <span className="text-[10px] font-extrabold text-[#FF7A29] uppercase tracking-widest block mb-1">
+                  Cosmos Sports Club
+                </span>
+                <h3 className="text-2xl font-extrabold uppercase tracking-tight text-white mb-2">
+                  Inquire About Memberships
+                </h3>
+                <p className="text-xs text-neutral-400 mb-5">
+                  Get monthly access passes for Gym, Badminton, or Football Turf.
+                </p>
+
+                <div className="space-y-4 text-left mb-6">
+                  <div>
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 block mb-1">
+                      Your Full Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Rahul Nair"
+                      value={membershipForm.name}
+                      onChange={(e) => setMembershipForm({ ...membershipForm, name: e.target.value })}
+                      className="w-full bg-[#14181F] border border-white/15 focus:border-[#FF7A29] focus:ring-1 focus:ring-[#FF7A29] text-white text-xs rounded-xl px-4 py-3 outline-none transition"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 block mb-1">
+                      Phone Number
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      placeholder="+91 98765 43210"
+                      value={membershipForm.phone}
+                      onChange={(e) => setMembershipForm({ ...membershipForm, phone: e.target.value })}
+                      className="w-full bg-[#14181F] border border-white/15 focus:border-[#FF7A29] focus:ring-1 focus:ring-[#FF7A29] text-white text-xs rounded-xl px-4 py-3 outline-none transition"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 block mb-1">
+                      Interested Pass Program
+                    </label>
+                    <select
+                      value={membershipForm.plan}
+                      onChange={(e) => setMembershipForm({ ...membershipForm, plan: e.target.value })}
+                      className="w-full bg-[#14181F] border border-white/15 focus:border-[#FF7A29] text-white text-xs rounded-xl px-4 py-3 outline-none transition"
+                    >
+                      <option value="Badminton Monthly Membership (₹1,000/mo)">Badminton Monthly Membership — ₹1,000 / mo</option>
+                      <option value="Cosmos Gym Monthly Membership (₹1,500/mo)">Cosmos Fitness Gym Pass — ₹1,500 / mo</option>
+                      <option value="Gym + Badminton Combo Pass (₹2,000/mo)">Gym + Badminton Super Combo Pass — ₹2,000 / mo (Save ₹500)</option>
+                      <option value="All-Access Pass (Gym + Badminton + Turf)">All-Access Club Pass (Gym + Courts + Turf)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-3.5 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-lg"
+                >
+                  Submit Inquiry
+                </button>
+              </form>
             )}
           </div>
         </div>
       )}
 
+      {/* CORPORATE EVENTS MODAL */}
+      {corporateModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#1E232C] text-white border border-white/15 rounded-3xl p-6 sm:p-8 max-w-md w-full cosmos-shadow-dark relative animate-fade-scale">
+            <button
+              onClick={() => { setCorporateModalOpen(false); setCorporateSuccess(false); }}
+              className="absolute top-5 right-5 text-neutral-400 hover:text-white p-1"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            {corporateSuccess ? (
+              <div className="text-center py-6">
+                <CheckCircle2 className="w-12 h-12 text-[#2FD9C4] mx-auto mb-3" />
+                <h3 className="text-xl font-bold uppercase tracking-tight mb-2">Corporate Request Received!</h3>
+                <p className="text-xs text-neutral-300 mb-6">
+                  Thank you! Our events manager will contact {corporateForm.company || 'your organization'} at {corporateForm.phone} to customize your sports day package.
+                </p>
+                <button
+                  onClick={() => { setCorporateModalOpen(false); setCorporateSuccess(false); }}
+                  className="w-full py-3 bg-[#2FD9C4] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl hover:bg-[#4fe5d3] transition"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={(e) => { e.preventDefault(); setCorporateSuccess(true); }}>
+                <span className="text-[10px] font-extrabold text-[#2FD9C4] uppercase tracking-widest block mb-1">
+                  Tournaments &amp; Events
+                </span>
+                <h3 className="text-2xl font-extrabold uppercase tracking-tight text-white mb-2">
+                  Host A Corporate Event
+                </h3>
+                <p className="text-xs text-neutral-400 mb-5">
+                  Book full venue access, referee staff, and Favrolls Cafe catering.
+                </p>
+
+                <div className="space-y-4 text-left mb-6">
+                  <div>
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 block mb-1">
+                      Company / Group Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Kozhikode Tech League"
+                      value={corporateForm.company}
+                      onChange={(e) => setCorporateForm({ ...corporateForm, company: e.target.value })}
+                      className="w-full bg-[#14181F] border border-white/15 focus:border-[#2FD9C4] text-white text-xs rounded-xl px-4 py-3 outline-none transition"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 block mb-1">
+                      Contact Person &amp; Phone
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      placeholder="+91 98765 43210"
+                      value={corporateForm.phone}
+                      onChange={(e) => setCorporateForm({ ...corporateForm, phone: e.target.value })}
+                      className="w-full bg-[#14181F] border border-white/15 focus:border-[#2FD9C4] text-white text-xs rounded-xl px-4 py-3 outline-none transition"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 block mb-1">
+                      Target Event Date
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={corporateForm.date}
+                      onChange={(e) => setCorporateForm({ ...corporateForm, date: e.target.value })}
+                      className="w-full bg-[#14181F] border border-white/15 focus:border-[#2FD9C4] text-white text-xs rounded-xl px-4 py-3 outline-none transition"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-3.5 bg-[#2FD9C4] hover:bg-[#4fe5d3] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-lg"
+                >
+                  Send Corporate Request
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MULTI-COLUMN DARK FOOTER */}
+      <footer className="w-full bg-[#14181F] text-white border-t border-white/10 pt-16 pb-12 px-6 md:px-16 mt-auto">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
+          
+          {/* Col 1: Brand & Badge */}
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <img src="/cosmos-logo.png" alt="Cosmos Sports City" className="w-10 h-10 object-contain" style={{ mixBlendMode: 'screen' }} />
+              <span className="font-extrabold text-base tracking-tight text-white uppercase">
+                Cosmos Sports City
+              </span>
+            </div>
+            <p className="text-xs text-neutral-400 leading-relaxed font-normal">
+              Kerala's first multi-court sports venue in Malaparamba, Kozhikode. Part of Cosmos Sports Group established in 1990.
+            </p>
+            <div className="inline-flex items-center gap-2 bg-[#1E232C] border border-white/15 px-3 py-1 rounded-full text-xs text-neutral-300 font-semibold">
+              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+              <span>4.2★ (523 Google Reviews)</span>
+            </div>
+          </div>
+
+          {/* Col 2: Facilities */}
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-widest text-[#FF7A29] mb-4">Venue Facilities</h4>
+            <ul className="space-y-2.5 text-xs text-neutral-400 font-medium">
+              <li>• FIFA-Grade Football Turf</li>
+              <li>• Wooden &amp; Synthetic Badminton Courts</li>
+              <li>• Cosmos Fitness Gym Center</li>
+              <li>• Favrolls Cafe &amp; Refreshment Hub</li>
+              <li>• Changing Rooms &amp; Hot Showers</li>
+            </ul>
+          </div>
+
+          {/* Col 3: Location & Hours */}
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-widest text-[#2FD9C4] mb-4">Location &amp; Hours</h4>
+            <div className="space-y-2.5 text-xs text-neutral-400 font-medium">
+              <p className="flex items-start gap-2">
+                <MapPin className="w-4 h-4 text-[#2FD9C4] flex-shrink-0 mt-0.5" />
+                Malaparamba Junction, Kozhikode, Kerala 673009
+              </p>
+              <p className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-[#FF7A29] flex-shrink-0" />
+                Open 24 Hours • 7 Days a Week
+              </p>
+              <p className="flex items-center gap-2">
+                <Phone className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                +91 98765 43210
+              </p>
+            </div>
+          </div>
+
+          {/* Col 4: Quick Actions */}
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-widest text-white mb-4">Quick Links</h4>
+            <div className="flex flex-col gap-2.5 text-xs">
+              <button onClick={() => setCurrentTab('book')} className="text-left text-neutral-400 hover:text-[#FF7A29] transition font-medium">
+                → Book Football Turf Slot
+              </button>
+              <button onClick={() => setMembershipModalOpen(true)} className="text-left text-neutral-400 hover:text-[#2FD9C4] transition font-medium">
+                → Ask About Memberships
+              </button>
+              <button onClick={() => setCorporateModalOpen(true)} className="text-left text-neutral-400 hover:text-white transition font-medium">
+                → Corporate Event Inquiries
+              </button>
+              <a href="/admin" className="text-left text-neutral-500 hover:text-[#2FD9C4] transition font-semibold">
+                → Admin Management Desk
+              </a>
+            </div>
+          </div>
+
+        </div>
+
+        <div className="max-w-7xl mx-auto pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between text-[11px] text-neutral-500 font-medium">
+          <p>© 2026 Cosmos Sports City. All rights reserved.</p>
+          <p>Cosmos Sports Group — Kozhikode &amp; Dubai / UAE (Est. 1990)</p>
+        </div>
+      </footer>
+
+      {/* BADMINTON & GYM SERVICE BOOKING MODAL */}
+      {serviceModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white border border-neutral-200 rounded-3xl p-6 sm:p-8 max-w-lg w-full cosmos-shadow relative text-[#14181F]">
+            <button
+              onClick={() => {
+                setServiceModal(null);
+                setServiceBookingSuccess(null);
+              }}
+              className="absolute top-5 right-5 text-neutral-400 hover:text-black transition cursor-pointer p-1"
+            >
+              <X className="w-6 h-6" />
+            </button>
+
+            {serviceBookingSuccess ? (
+              <div className="text-center py-6 space-y-4">
+                <div className="w-16 h-16 bg-[#2FD9C4]/15 rounded-full flex items-center justify-center mx-auto border border-[#2FD9C4]/40">
+                  <CheckCircle2 className="w-10 h-10 text-[#2FD9C4]" />
+                </div>
+                <h3 className="text-2xl font-black uppercase text-[#14181F] tracking-tight">Booking Confirmed!</h3>
+                <p className="text-xs text-neutral-500 font-medium">Your pass has been generated and added to your profile.</p>
+
+                <div className="bg-neutral-50 border border-neutral-200 rounded-2xl p-5 text-left space-y-2 text-xs">
+                  <div className="flex justify-between font-bold border-b border-neutral-200 pb-2">
+                    <span className="text-neutral-500 uppercase">Pass ID:</span>
+                    <span className="text-[#FF7A29] font-mono">{serviceBookingSuccess.id}</span>
+                  </div>
+                  <div className="flex justify-between font-bold">
+                    <span className="text-neutral-500 uppercase">Service:</span>
+                    <span>{serviceBookingSuccess.title}</span>
+                  </div>
+                  <div className="flex justify-between font-bold">
+                    <span className="text-neutral-500 uppercase">Customer:</span>
+                    <span>{serviceBookingSuccess.customer_name} ({serviceBookingSuccess.customer_phone})</span>
+                  </div>
+                  <div className="flex justify-between font-bold">
+                    <span className="text-neutral-500 uppercase">Valid Date:</span>
+                    <span>{serviceBookingSuccess.date}</span>
+                  </div>
+                  <div className="flex justify-between font-bold pt-2 border-t border-neutral-200 text-sm text-[#14181F]">
+                    <span>Total Amount Paid:</span>
+                    <span className="font-extrabold text-[#2FD9C4]">₹{serviceBookingSuccess.price}</span>
+                  </div>
+                </div>
+
+                <div className="flex gap-3 pt-4">
+                  <button
+                    onClick={() => {
+                      setServiceModal(null);
+                      setServiceBookingSuccess(null);
+                      setCurrentTab('passes');
+                    }}
+                    className="flex-1 py-3.5 bg-[#FF7A29] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl hover:bg-[#ff8a42] transition cursor-pointer shadow-md"
+                  >
+                    View Passes
+                  </button>
+                  <button
+                    onClick={() => {
+                      setServiceModal(null);
+                      setServiceBookingSuccess(null);
+                    }}
+                    className="px-5 py-3.5 bg-neutral-100 text-neutral-700 font-extrabold text-xs uppercase tracking-wider rounded-xl hover:bg-neutral-200 transition cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleServiceBookingSubmit} className="space-y-5">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-widest text-[#FF7A29] bg-[#FF7A29]/10 px-3 py-1 rounded-full border border-[#FF7A29]/20 inline-block mb-2">
+                    {serviceModal.category === 'badminton' ? 'Badminton Arena' : 'Cosmos Fitness Gym'}
+                  </span>
+                  <h3 className="text-2xl font-extrabold uppercase text-[#14181F] tracking-tight">{serviceModal.title}</h3>
+                  <p className="text-xs text-neutral-500 font-medium">{serviceModal.subtitle}</p>
+                </div>
+
+                <div className="bg-neutral-50 border border-neutral-200 rounded-2xl p-4 flex justify-between items-center">
+                  <div>
+                    <span className="text-[10px] text-neutral-400 font-bold uppercase block">Rate / Plan</span>
+                    <span className="text-xs font-bold text-neutral-700">{serviceModal.priceDetails}</span>
+                  </div>
+                  <span className="text-2xl font-black text-[#FF7A29]">₹{serviceModal.price}</span>
+                </div>
+
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-[11px] font-bold text-neutral-600 uppercase tracking-wider mb-1.5">Full Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={serviceForm.name}
+                      onChange={(e) => setServiceForm({ ...serviceForm, name: e.target.value })}
+                      placeholder="Enter player/member name"
+                      className="w-full bg-neutral-50 border border-neutral-200 p-3.5 rounded-xl text-xs font-bold text-[#14181F] focus:border-[#FF7A29] focus:outline-none transition"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-neutral-600 uppercase tracking-wider mb-1.5">Phone Number</label>
+                    <input
+                      type="tel"
+                      required
+                      value={serviceForm.phone}
+                      onChange={(e) => setServiceForm({ ...serviceForm, phone: e.target.value })}
+                      placeholder="+91 9876543210"
+                      className="w-full bg-neutral-50 border border-neutral-200 p-3.5 rounded-xl text-xs font-bold text-[#14181F] focus:border-[#FF7A29] focus:outline-none transition"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-neutral-600 uppercase tracking-wider mb-1.5">Pass Date / Start Date</label>
+                    <input
+                      type="date"
+                      required
+                      value={serviceForm.date || toLocalDateString(new Date())}
+                      onChange={(e) => setServiceForm({ ...serviceForm, date: e.target.value })}
+                      className="w-full bg-neutral-50 border border-neutral-200 p-3.5 rounded-xl text-xs font-bold text-[#14181F] focus:border-[#FF7A29] focus:outline-none transition"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={serviceLoading}
+                  className="w-full py-4 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {serviceLoading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Processing Pass...
+                    </>
+                  ) : (
+                    <>
+                      Confirm &amp; Pay ₹{serviceModal.price}
+                    </>
+                  )}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
 
     </div>
     </div>
@@ -2550,6 +3948,8 @@ function AdminApp() {
 
   // Data state
   const [bookings, setBookings] = useState([]);
+  const [servicePasses, setServicePasses] = useState([]);
+  const [eventInquiries, setEventInquiries] = useState([]);
   const [stats, setStats] = useState(null);
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -2585,6 +3985,10 @@ function AdminApp() {
         await fetchBlockSlots();
       } else if (activeTab === 'pending') {
         await fetchPendingBalances();
+      } else if (activeTab === 'passes') {
+        await fetchServicePassesAdmin();
+      } else if (activeTab === 'inquiries') {
+        await fetchEventInquiriesAdmin();
       } else if (activeTab === 'settings') {
         await fetchSettings();
       } else if (activeTab === 'stats') {
@@ -2594,6 +3998,26 @@ function AdminApp() {
       console.error(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchServicePassesAdmin = async () => {
+    const res = await fetch('/api/admin/services/passes', {
+      headers: { 'Authorization': `Bearer ${adminToken}` }
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setServicePasses(data);
+    }
+  };
+
+  const fetchEventInquiriesAdmin = async () => {
+    const res = await fetch('/api/admin/events/inquiries', {
+      headers: { 'Authorization': `Bearer ${adminToken}` }
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setEventInquiries(data);
     }
   };
 
@@ -2896,53 +4320,51 @@ function AdminApp() {
 
   if (!adminToken) {
     return (
-      <div className="min-h-screen bg-black text-white flex items-center justify-center p-6">
-        <div className="w-full max-w-md border border-neutral-900 bg-neutral-950 p-8 shadow-xl">
+      <div className="min-h-screen bg-[#14181F] text-white flex items-center justify-center p-6 selection:bg-[#FF7A29] selection:text-black">
+        <div className="w-full max-w-md border border-white/15 bg-[#1E232C] p-8 rounded-3xl cosmos-shadow-dark">
           <div className="text-center mb-8">
-            <div className="inline-flex w-12 h-12 rounded-full bg-[#22c55e]/10 border border-[#22c55e]/30 items-center justify-center text-xl font-black text-[#22c55e] mb-3">
-              <Lock className="w-5 h-5" />
-            </div>
-            <h2 className="text-lg font-black uppercase tracking-wider text-white">Admin Control Panel</h2>
-            <p className="text-[10px] text-neutral-500 uppercase tracking-widest font-semibold mt-1">Golden Arm Turf Manager</p>
+            <img src="/cosmos-logo.png" alt="Cosmos Sports City" className="w-14 h-14 object-contain mx-auto mb-3" style={{ mixBlendMode: 'screen' }} />
+            <h2 className="text-xl font-extrabold uppercase tracking-tight text-white">Admin Management Desk</h2>
+            <p className="text-xs text-[#2FD9C4] font-semibold tracking-wider uppercase mt-1">Cosmos Sports City • Kozhikode</p>
           </div>
 
           {loginError && (
-            <div className="mb-6 p-4 border border-red-955 bg-red-955/20 text-xs text-red-500 font-bold uppercase tracking-wide">
+            <div className="mb-6 p-4 border border-red-500/30 bg-red-500/10 rounded-xl text-xs text-red-400 font-bold uppercase tracking-wide">
               {loginError}
             </div>
           )}
 
           <form onSubmit={handleAdminLogin} className="space-y-5">
             <div>
-              <label className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest block mb-2">Admin Email</label>
+              <label className="text-[11px] font-bold text-neutral-300 uppercase tracking-wider block mb-2">Admin Email</label>
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="admin@goldenarm.com"
-                className="w-full bg-[#070707] border border-neutral-900 rounded-none p-3.5 text-xs text-white placeholder-neutral-700 focus:outline-none focus:border-[#22c55e]"
+                className="w-full bg-[#14181F] border border-white/15 rounded-xl p-3.5 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-[#FF7A29] focus:ring-1 focus:ring-[#FF7A29] transition"
               />
             </div>
 
             <div>
-              <label className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest block mb-2">Password</label>
+              <label className="text-[11px] font-bold text-neutral-300 uppercase tracking-wider block mb-2">Password</label>
               <input
                 type="password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full bg-[#070707] border border-neutral-900 rounded-none p-3.5 text-xs text-white placeholder-neutral-700 focus:outline-none focus:border-[#22c55e]"
+                className="w-full bg-[#14181F] border border-white/15 rounded-xl p-3.5 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-[#FF7A29] focus:ring-1 focus:ring-[#FF7A29] transition"
               />
             </div>
 
             <button
               type="submit"
               disabled={loginLoading}
-              className="w-full py-4 bg-[#22c55e] text-black font-black uppercase text-xs tracking-wider rounded-none shadow-[2px_2px_0px_#000] hover:bg-[#1db252] transition flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-4 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold uppercase text-xs tracking-wider rounded-xl shadow-lg transition flex items-center justify-center gap-2 cursor-pointer active:scale-98"
             >
-              {loginLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Log In Dashboard'}
+              {loginLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Access Admin Dashboard'}
             </button>
           </form>
         </div>
@@ -2951,30 +4373,38 @@ function AdminApp() {
   }
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col md:flex-row">
-      <aside className="w-full md:w-64 border-b md:border-b-0 md:border-r border-neutral-900 bg-neutral-950 flex flex-col justify-between p-6 shrink-0">
+    <div className="min-h-screen bg-[#14181F] text-white flex flex-col md:flex-row selection:bg-[#FF7A29] selection:text-black">
+      {/* SIDEBAR NAVIGATION */}
+      <aside className="w-full md:w-72 border-b md:border-b-0 md:border-r border-white/10 bg-[#14181F] flex flex-col justify-between p-6 shrink-0">
         <div className="space-y-8">
-          <div className="border-b border-neutral-900 pb-5">
-            <span className="text-[9px] font-bold text-[#22c55e] uppercase tracking-widest block mb-1">Live Control</span>
-            <h2 className="text-sm font-black text-white uppercase tracking-tight">Turf Admin Board</h2>
+          <div className="border-b border-white/10 pb-6">
+            <div className="flex items-center gap-3 mb-2">
+              <img src="/cosmos-logo.png" alt="Cosmos Sports City" className="w-10 h-10 object-contain" style={{ mixBlendMode: 'screen' }} />
+              <div>
+                <h2 className="text-sm font-extrabold text-white uppercase tracking-tight">Cosmos Admin Desk</h2>
+                <span className="text-[10px] text-[#2FD9C4] font-semibold tracking-wider block">Malaparamba, Kozhikode</span>
+              </div>
+            </div>
           </div>
 
-          <nav className="flex flex-row md:flex-col overflow-x-auto md:overflow-x-visible no-scrollbar gap-1">
+          <nav className="flex flex-row md:flex-col overflow-x-auto md:overflow-x-visible no-scrollbar gap-2">
             {[
               { id: 'today', label: 'Today\'s Bookings' },
               { id: 'calendar', label: 'Calendar Grid' },
               { id: 'block', label: 'Block Slots' },
               { id: 'pending', label: 'Pending Balances' },
+              { id: 'passes', label: 'Badminton & Gym Passes' },
+              { id: 'inquiries', label: 'Event Inquiries' },
               { id: 'settings', label: 'Turf Settings' },
               { id: 'stats', label: 'Stats Analytics' }
             ].map(tab => (
               <button
                 key={tab.id}
                 onClick={() => { setActiveTab(tab.id); setSelectedSlotDetails(null); }}
-                className={`py-3 px-4 text-[10px] font-bold uppercase tracking-wider rounded-none text-left whitespace-nowrap transition cursor-pointer ${
+                className={`py-3 px-4 text-xs font-bold uppercase tracking-wider rounded-xl text-left whitespace-nowrap transition cursor-pointer ${
                   activeTab === tab.id
-                    ? 'bg-[#22c55e]/10 border-l-2 border-[#22c55e] text-[#22c55e]'
-                    : 'text-neutral-500 hover:text-white hover:bg-neutral-900/30'
+                    ? 'bg-[#FF7A29] text-black shadow-lg font-extrabold'
+                    : 'text-neutral-400 hover:text-white hover:bg-[#1E232C]'
                 }`}
               >
                 {tab.label}
@@ -2983,163 +4413,175 @@ function AdminApp() {
           </nav>
         </div>
 
-        <div className="pt-6 border-t border-neutral-900 mt-6 md:mt-0">
+        <div className="pt-6 border-t border-white/10 mt-6 md:mt-0">
           <button
             onClick={handleAdminSignOut}
-            className="w-full py-3 border border-red-955 bg-red-955/5 hover:bg-red-955/15 text-red-500 font-extrabold text-[10px] uppercase tracking-wider rounded-none transition flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full py-3 bg-[#1E232C] hover:bg-red-600 border border-white/10 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition flex items-center justify-center gap-2 cursor-pointer shadow-md"
           >
-            <XCircle className="w-4 h-4" /> Sign Out
+            <XCircle className="w-4 h-4 text-red-400" /> Sign Out Dashboard
           </button>
         </div>
       </aside>
 
-      <main className="flex-1 p-6 md:p-8 overflow-y-auto">
+      {/* MAIN DASHBOARD CONTENT */}
+      <main className="flex-1 p-6 md:p-10 overflow-y-auto bg-[#14181F]">
         {loading && !actionLoadingId ? (
-          <div className="min-h-[50vh] flex items-center justify-center">
-            <Loader2 className="w-8 h-8 animate-spin text-[#22c55e]" />
+          <div className="min-h-[50vh] flex flex-col items-center justify-center">
+            <Loader2 className="w-10 h-10 animate-spin text-[#FF7A29] mb-3" />
+            <p className="text-xs text-neutral-400 font-bold uppercase tracking-wider">Querying Admin Database...</p>
           </div>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-6 max-w-7xl mx-auto">
+            
+            {/* TODAY'S BOOKINGS TAB */}
             {activeTab === 'today' && (
-              <div className="space-y-6">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-neutral-900 pb-5">
+              <div className="space-y-6 animate-fade-scale">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-white/10 pb-6">
                   <div>
-                    <h2 className="text-xl font-black uppercase text-white tracking-tight">Today's Bookings</h2>
-                    <p className="text-[10px] text-neutral-500 uppercase tracking-widest mt-1 font-bold">List and verify all game check-ins</p>
+                    <span className="text-[10px] font-bold text-[#FF7A29] uppercase tracking-widest block mb-1">
+                      Live Check-In Desk
+                    </span>
+                    <h2 className="text-2xl font-extrabold uppercase text-white tracking-tight">Today's Bookings</h2>
                   </div>
                   <input
                     type="date"
                     value={todayDate}
                     onChange={(e) => setTodayDate(e.target.value)}
-                    className="bg-neutral-950 border border-neutral-900 p-2 text-xs font-bold text-white focus:outline-none focus:border-[#22c55e]"
+                    className="bg-[#1E232C] border border-white/15 p-3 rounded-xl text-xs font-bold text-white focus:outline-none focus:border-[#FF7A29]"
                   />
                 </div>
 
                 {bookings.length === 0 ? (
-                  <div className="border border-neutral-900 p-10 bg-neutral-950/20 text-center uppercase tracking-wide">
-                    <p className="text-xs font-bold text-neutral-400">No Bookings Found</p>
-                    <p className="text-[9px] text-neutral-600 mt-1">There are no records for {todayDate}</p>
+                  <div className="bg-[#1E232C] border border-white/10 rounded-3xl p-12 text-center uppercase tracking-wide cosmos-shadow-dark">
+                    <Calendar className="w-12 h-12 text-neutral-500 mx-auto mb-3" />
+                    <p className="text-sm font-bold text-white">No Bookings Found</p>
+                    <p className="text-xs text-neutral-400 mt-1">There are no records for {todayDate}</p>
                   </div>
                 ) : (
-                  <div className="border border-neutral-900 bg-neutral-950/20 overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-neutral-900 text-[9px] text-neutral-500 uppercase font-black tracking-widest bg-neutral-950/60">
-                          <th className="p-4">Time Block</th>
-                          <th className="p-4">Customer Details</th>
-                          <th className="p-4">Finance Details</th>
-                          <th className="p-4 text-center">Payment Status</th>
-                          <th className="p-4 text-center">Booking Status</th>
-                          <th className="p-4 text-right">Quick Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-neutral-900/60 font-medium">
-                        {bookings.map(b => (
-                          <tr key={b.id} className="hover:bg-neutral-950/40 transition">
-                            <td className="p-4 font-black text-white">
-                              {formatTime12h(b.start_time)} - {formatTime12h(b.end_time)}
-                            </td>
-                            <td className="p-4">
-                              <span className="text-white font-extrabold uppercase block">{b.customer_name}</span>
-                              <span className="text-neutral-500 text-[10px] mt-0.5 block">{b.customer_phone}</span>
-                            </td>
-                            <td className="p-4">
-                              <span className="text-white block font-bold">Total: ₹{b.total_amount}</span>
-                              <span className="text-[#22c55e] text-[10px] block">Paid Adv: ₹{b.advance_paid_amount}</span>
-                            </td>
-                            <td className="p-4 text-center">
-                              {b.balance_payment_status === 'paid_at_venue' ? (
-                                <span className="inline-block px-2 py-0.5 bg-[#22c55e]/10 text-[#22c55e] border border-[#22c55e]/30 text-[9px] font-black uppercase">Paid at Venue</span>
-                              ) : (
-                                <span className="inline-block px-2 py-0.5 bg-amber-500/10 text-amber-500 border border-amber-500/30 text-[9px] font-black uppercase">Pending Bal (₹{b.balance_amount})</span>
-                              )}
-                            </td>
-                            <td className="p-4 text-center">
-                              <span className={`inline-block px-2.5 py-0.5 text-[9px] font-black uppercase border ${
-                                b.booking_status === 'confirmed' ? 'bg-[#22c55e]/10 text-[#22c55e] border-[#22c55e]/30' :
-                                b.booking_status === 'completed' ? 'bg-blue-500/10 text-blue-400 border-blue-500/30' :
-                                b.booking_status === 'no_show' ? 'bg-red-500/10 text-red-400 border-red-500/30' :
-                                'bg-neutral-800 text-neutral-400 border-neutral-700/50'
-                              }`}>
-                                {b.booking_status}
-                              </span>
-                            </td>
-                            <td className="p-4 text-right space-x-2">
-                              {b.balance_payment_status === 'pending' && b.booking_status === 'confirmed' && (
-                                <button
-                                  disabled={actionLoadingId === b.id}
-                                  onClick={() => requestBalancePaid(b.id)}
-                                  className="px-2 py-1 bg-amber-500 hover:bg-amber-600 text-black font-extrabold text-[9px] uppercase tracking-wider rounded-none cursor-pointer"
-                                >
-                                  {actionLoadingId === b.id ? 'Saving...' : 'Collect Bal'}
-                                </button>
-                              )}
-                              {b.booking_status === 'confirmed' && (
-                                <>
-                                  <button
-                                    disabled={actionLoadingId === b.id}
-                                    onClick={() => requestCompleted(b.id)}
-                                    className="px-2 py-1 bg-[#22c55e] hover:bg-[#1db252] text-black font-extrabold text-[9px] uppercase tracking-wider rounded-none cursor-pointer"
-                                  >
-                                    Complete
-                                  </button>
-                                  <button
-                                    disabled={actionLoadingId === b.id}
-                                    onClick={() => requestNoShow(b.id)}
-                                    className="px-2 py-1 bg-red-650 hover:bg-red-800 text-white font-extrabold text-[9px] uppercase tracking-wider rounded-none cursor-pointer"
-                                  >
-                                    No-Show
-                                  </button>
-                                </>
-                              )}
-                            </td>
+                  <div className="bg-[#1E232C] border border-white/10 rounded-3xl overflow-hidden cosmos-shadow-dark">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-white/10 text-[10px] text-neutral-400 uppercase font-extrabold tracking-widest bg-[#14181F]">
+                            <th className="p-4">Time Block</th>
+                            <th className="p-4">Customer Details</th>
+                            <th className="p-4">Finance Breakdown</th>
+                            <th className="p-4 text-center">Payment Status</th>
+                            <th className="p-4 text-center">Booking Status</th>
+                            <th className="p-4 text-right">Quick Actions</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody className="divide-y divide-white/5 font-medium">
+                          {bookings.map(b => (
+                            <tr key={b.id} className="hover:bg-white/5 transition">
+                              <td className="p-4 font-black text-white text-sm">
+                                {formatTime12h(b.start_time)} - {formatTime12h(b.end_time)}
+                              </td>
+                              <td className="p-4">
+                                <span className="text-white font-extrabold uppercase block">{b.customer_name}</span>
+                                <span className="text-neutral-400 text-xs mt-0.5 block">{b.customer_phone}</span>
+                              </td>
+                              <td className="p-4">
+                                <span className="text-white block font-bold">Total: ₹{b.total_amount}</span>
+                                <span className="text-[#2FD9C4] text-xs block font-semibold">Paid Adv: ₹{b.advance_paid_amount}</span>
+                              </td>
+                              <td className="p-4 text-center">
+                                {b.balance_payment_status === 'paid_at_venue' ? (
+                                  <span className="inline-block px-3 py-1 bg-[#2FD9C4]/10 text-[#2FD9C4] border border-[#2FD9C4]/30 text-[10px] font-bold uppercase rounded-full">Paid at Venue</span>
+                                ) : (
+                                  <span className="inline-block px-3 py-1 bg-[#FF7A29]/10 text-[#FF7A29] border border-[#FF7A29]/30 text-[10px] font-bold uppercase rounded-full">Pending (₹{b.balance_amount})</span>
+                                )}
+                              </td>
+                              <td className="p-4 text-center">
+                                <span className={`inline-block px-3 py-1 text-[10px] font-extrabold uppercase rounded-full border ${
+                                  b.booking_status === 'confirmed' ? 'bg-[#2FD9C4]/10 text-[#2FD9C4] border-[#2FD9C4]/30' :
+                                  b.booking_status === 'completed' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' :
+                                  b.booking_status === 'no_show' ? 'bg-red-500/10 text-red-400 border-red-500/30' :
+                                  'bg-neutral-800 text-neutral-400 border-neutral-700/50'
+                                }`}>
+                                  {b.booking_status}
+                                </span>
+                              </td>
+                              <td className="p-4 text-right space-x-2">
+                                {b.balance_payment_status === 'pending' && b.booking_status === 'confirmed' && (
+                                  <button
+                                    disabled={actionLoadingId === b.id}
+                                    onClick={() => requestBalancePaid(b.id)}
+                                    className="px-3 py-1.5 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-lg transition cursor-pointer"
+                                  >
+                                    {actionLoadingId === b.id ? 'Saving...' : 'Collect Bal'}
+                                  </button>
+                                )}
+                                {b.booking_status === 'confirmed' && (
+                                  <>
+                                    <button
+                                      disabled={actionLoadingId === b.id}
+                                      onClick={() => requestCompleted(b.id)}
+                                      className="px-3 py-1.5 bg-[#2FD9C4] hover:bg-[#4fe5d3] text-black font-extrabold text-xs uppercase tracking-wider rounded-lg transition cursor-pointer"
+                                    >
+                                      Complete
+                                    </button>
+                                    <button
+                                      disabled={actionLoadingId === b.id}
+                                      onClick={() => requestNoShow(b.id)}
+                                      className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs uppercase tracking-wider rounded-lg transition cursor-pointer"
+                                    >
+                                      No-Show
+                                    </button>
+                                  </>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
               </div>
             )}
 
+            {/* CALENDAR GRID TAB */}
             {activeTab === 'calendar' && (
-              <div className="space-y-6">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-neutral-900 pb-5">
+              <div className="space-y-6 animate-fade-scale">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-white/10 pb-6">
                   <div>
-                    <h2 className="text-xl font-black uppercase text-white tracking-tight">Calendar Grid</h2>
-                    <p className="text-[10px] text-neutral-500 uppercase tracking-widest mt-1 font-bold">View slot statuses and details</p>
+                    <span className="text-[10px] font-bold text-[#2FD9C4] uppercase tracking-widest block mb-1">
+                      Venue Schedule Matrix
+                    </span>
+                    <h2 className="text-2xl font-extrabold uppercase text-white tracking-tight">Calendar Grid Inspection</h2>
                   </div>
                   <input
                     type="date"
                     value={calendarDate}
                     onChange={(e) => { setCalendarDate(e.target.value); setSelectedSlotDetails(null); }}
-                    className="bg-neutral-950 border border-neutral-900 p-2 text-xs font-bold text-white focus:outline-none focus:border-[#22c55e]"
+                    className="bg-[#1E232C] border border-white/15 p-3 rounded-xl text-xs font-bold text-white focus:outline-none focus:border-[#2FD9C4]"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                   <div className="lg:col-span-2 space-y-4">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-neutral-500">Slots Board ({calendarDate})</h3>
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-400">Slots Board ({calendarDate})</h3>
                     {calendarSlots.length === 0 ? (
-                      <div className="border border-neutral-900 p-10 bg-neutral-950/20 text-center">
-                        <p className="text-xs font-bold text-neutral-500 uppercase tracking-wider">No Slots Seeded</p>
-                        <p className="text-[9px] text-neutral-600 mt-1 uppercase">Click Settings to verify operating hours and price.</p>
+                      <div className="bg-[#1E232C] border border-white/10 rounded-3xl p-10 text-center cosmos-shadow-dark">
+                        <p className="text-xs font-bold text-neutral-400 uppercase tracking-wider">No Slots Seeded</p>
+                        <p className="text-[10px] text-neutral-500 mt-1 uppercase">Click Turf Settings to seed operating hours.</p>
                       </div>
                     ) : (
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                         {calendarSlots.map(slot => {
                           const hasB = bookings.find(b => b.slot_id === slot.id);
-                          let borderClass = 'border-neutral-900 text-neutral-500';
-                          let bgClass = 'bg-neutral-950/30';
+                          let borderClass = 'border-white/10 text-neutral-400';
+                          let bgClass = 'bg-[#1E232C]';
                           if (slot.status === 'available') {
-                            borderClass = 'border-[#22c55e]/30 text-[#22c55e] hover:bg-[#22c55e]/5';
+                            borderClass = 'border-[#2FD9C4]/40 text-[#2FD9C4] hover:border-[#2FD9C4]';
                           } else if (slot.status === 'booked') {
-                            borderClass = 'border-red-500/30 text-red-500 hover:bg-red-500/5';
+                            borderClass = 'border-red-500/40 text-red-400 hover:border-red-500';
                           } else if (slot.status === 'blocked') {
-                            borderClass = 'border-neutral-800 text-neutral-700 hover:bg-neutral-900/10';
-                            bgClass = 'bg-neutral-900/20';
+                            borderClass = 'border-neutral-700 text-neutral-500';
+                            bgClass = 'bg-[#14181F]';
                           } else if (slot.status === 'held') {
-                            borderClass = 'border-amber-500/30 text-amber-500 hover:bg-amber-500/5';
+                            borderClass = 'border-[#FF7A29]/40 text-[#FF7A29] hover:border-[#FF7A29]';
                           }
 
                           const isActive = selectedSlotDetails && selectedSlotDetails.id === slot.id;
@@ -3148,14 +4590,14 @@ function AdminApp() {
                             <button
                               key={slot.id}
                               onClick={() => setSelectedSlotDetails({ ...slot, booking: hasB })}
-                              className={`p-3 border text-left rounded-none transition flex flex-col justify-between cursor-pointer ${borderClass} ${bgClass} ${
-                                isActive ? 'ring-1 ring-white' : ''
+                              className={`p-4 rounded-2xl border text-left transition flex flex-col justify-between cursor-pointer ${borderClass} ${bgClass} ${
+                                isActive ? 'ring-2 ring-[#FF7A29] shadow-lg' : ''
                               }`}
                             >
-                              <span className="text-[10px] font-black uppercase tracking-tight block">
+                              <span className="text-xs font-extrabold uppercase tracking-tight block">
                                 {formatTime12h(slot.start_time)}
                               </span>
-                              <span className="text-[8px] uppercase tracking-widest font-extrabold mt-2 block">
+                              <span className="text-[10px] uppercase tracking-widest font-extrabold mt-3 block">
                                 {slot.status}
                               </span>
                             </button>
@@ -3166,53 +4608,53 @@ function AdminApp() {
                   </div>
 
                   <div className="space-y-4">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-neutral-500">Slot Details</h3>
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-400">Slot Inspector</h3>
                     {selectedSlotDetails ? (
-                      <div className="border border-neutral-900 bg-neutral-950 p-5 space-y-5 animate-in fade-in duration-200">
+                      <div className="bg-[#1E232C] border border-white/15 rounded-3xl p-6 space-y-6 cosmos-shadow-dark animate-fade-scale">
                         <div>
-                          <span className={`text-[8px] border px-2 py-0.5 font-black uppercase tracking-widest ${
-                            selectedSlotDetails.status === 'available' ? 'border-[#22c55e] text-[#22c55e]' :
-                            selectedSlotDetails.status === 'booked' ? 'border-red-500 text-red-500' :
-                            selectedSlotDetails.status === 'blocked' ? 'border-neutral-700 text-neutral-500' :
-                            'border-amber-500 text-amber-500'
+                          <span className={`text-[10px] border px-3 py-1 font-extrabold uppercase tracking-widest rounded-full ${
+                            selectedSlotDetails.status === 'available' ? 'border-[#2FD9C4] text-[#2FD9C4]' :
+                            selectedSlotDetails.status === 'booked' ? 'border-red-500 text-red-400' :
+                            selectedSlotDetails.status === 'blocked' ? 'border-neutral-600 text-neutral-400' :
+                            'border-[#FF7A29] text-[#FF7A29]'
                           }`}>
                             {selectedSlotDetails.status}
                           </span>
-                          <h3 className="text-base font-black text-white mt-3 uppercase">
+                          <h3 className="text-xl font-extrabold text-white mt-4 uppercase">
                             {formatTime12h(selectedSlotDetails.start_time)} - {formatTime12h(selectedSlotDetails.end_time)}
                           </h3>
-                          <p className="text-[10px] text-neutral-500 font-bold uppercase mt-1">Date: {formatDateDisplayShort(selectedSlotDetails.date)}</p>
+                          <p className="text-xs text-neutral-400 font-semibold mt-1">Date: {formatDateDisplayShort(selectedSlotDetails.date)}</p>
                         </div>
 
                         {selectedSlotDetails.status === 'booked' && selectedSlotDetails.booking && (
-                          <div className="space-y-3 pt-3 border-t border-neutral-900 text-xs">
+                          <div className="space-y-4 pt-4 border-t border-white/10 text-xs">
                             <div>
-                              <span className="text-[9px] text-neutral-500 uppercase font-black block">Customer Name</span>
+                              <span className="text-[10px] text-neutral-400 uppercase font-bold block">Customer Name</span>
                               <span className="text-white font-extrabold uppercase block">{selectedSlotDetails.booking.customer_name}</span>
                             </div>
                             <div>
-                              <span className="text-[9px] text-neutral-500 uppercase font-black block">Phone Number</span>
+                              <span className="text-[10px] text-neutral-400 uppercase font-bold block">Phone Number</span>
                               <span className="text-white font-bold block">{selectedSlotDetails.booking.customer_phone}</span>
                             </div>
                             <div>
-                              <span className="text-[9px] text-neutral-500 uppercase font-black block">Advance Payment Status</span>
-                              <span className="text-[#22c55e] font-bold block">Paid: ₹{selectedSlotDetails.booking.advance_paid_amount}</span>
+                              <span className="text-[10px] text-neutral-400 uppercase font-bold block">Advance Paid</span>
+                              <span className="text-[#2FD9C4] font-bold block">₹{selectedSlotDetails.booking.advance_paid_amount}</span>
                             </div>
                             <div>
-                              <span className="text-[9px] text-neutral-500 uppercase font-black block">Venue Balance Status</span>
+                              <span className="text-[10px] text-neutral-400 uppercase font-bold block">Venue Balance</span>
                               {selectedSlotDetails.booking.balance_payment_status === 'paid_at_venue' ? (
-                                <span className="text-[#22c55e] font-bold block">Paid: ₹{selectedSlotDetails.booking.balance_amount}</span>
+                                <span className="text-[#2FD9C4] font-bold block">Paid: ₹{selectedSlotDetails.booking.balance_amount}</span>
                               ) : (
-                                <span className="text-amber-500 font-bold block">Pending: ₹{selectedSlotDetails.booking.balance_amount}</span>
+                                <span className="text-[#FF7A29] font-bold block">Pending: ₹{selectedSlotDetails.booking.balance_amount}</span>
                               )}
                             </div>
 
-                            <div className="pt-4 border-t border-neutral-900/60 flex flex-wrap gap-2">
+                            <div className="pt-4 border-t border-white/10 flex flex-wrap gap-2">
                               {selectedSlotDetails.booking.balance_payment_status === 'pending' && (
                                 <button
                                   disabled={actionLoadingId === selectedSlotDetails.id}
                                   onClick={() => requestBalancePaid(selectedSlotDetails.booking.id)}
-                                  className="py-2 px-3 bg-amber-500 hover:bg-amber-600 text-black font-bold text-[9px] uppercase tracking-wider cursor-pointer"
+                                  className="py-2.5 px-4 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl cursor-pointer"
                                 >
                                   Collect Balance
                                 </button>
@@ -3222,14 +4664,14 @@ function AdminApp() {
                                   <button
                                     disabled={actionLoadingId === selectedSlotDetails.id}
                                     onClick={() => requestCompleted(selectedSlotDetails.booking.id)}
-                                    className="py-2 px-3 bg-[#22c55e] hover:bg-[#1db252] text-black font-bold text-[9px] uppercase tracking-wider cursor-pointer"
+                                    className="py-2.5 px-4 bg-[#2FD9C4] hover:bg-[#4fe5d3] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl cursor-pointer"
                                   >
                                     Complete
                                   </button>
                                   <button
                                     disabled={actionLoadingId === selectedSlotDetails.id}
                                     onClick={() => requestNoShow(selectedSlotDetails.booking.id)}
-                                    className="py-2 px-3 bg-red-650 hover:bg-red-800 text-white font-bold text-[9px] uppercase tracking-wider cursor-pointer"
+                                    className="py-2.5 px-4 bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl cursor-pointer"
                                   >
                                     No-Show
                                   </button>
@@ -3240,11 +4682,11 @@ function AdminApp() {
                         )}
 
                         {selectedSlotDetails.status === 'available' && (
-                          <div className="pt-3 border-t border-neutral-900">
+                          <div className="pt-4 border-t border-white/10">
                             <button
                               disabled={actionLoadingId === selectedSlotDetails.id}
                               onClick={() => toggleBlockSlot(selectedSlotDetails, true)}
-                              className="w-full py-3 bg-neutral-900 hover:bg-neutral-800 text-white font-bold text-xs uppercase tracking-wider rounded-none cursor-pointer"
+                              className="w-full py-3.5 bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl cursor-pointer transition shadow-md"
                             >
                               {actionLoadingId === selectedSlotDetails.id ? 'Processing...' : 'Block Slot'}
                             </button>
@@ -3252,11 +4694,11 @@ function AdminApp() {
                         )}
 
                         {selectedSlotDetails.status === 'blocked' && (
-                          <div className="pt-3 border-t border-neutral-900">
+                          <div className="pt-4 border-t border-white/10">
                             <button
                               disabled={actionLoadingId === selectedSlotDetails.id}
                               onClick={() => toggleBlockSlot(selectedSlotDetails, false)}
-                              className="w-full py-3 bg-[#22c55e] hover:bg-[#1db252] text-black font-extrabold text-xs uppercase tracking-wider rounded-none shadow-[2px_2px_0px_#000] cursor-pointer"
+                              className="w-full py-3.5 bg-[#2FD9C4] hover:bg-[#4fe5d3] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl cursor-pointer transition shadow-md"
                             >
                               {actionLoadingId === selectedSlotDetails.id ? 'Processing...' : 'Unblock Slot'}
                             </button>
@@ -3264,7 +4706,7 @@ function AdminApp() {
                         )}
                       </div>
                     ) : (
-                      <div className="border border-neutral-900 border-dashed p-6 text-center text-xs text-neutral-500 uppercase tracking-wider">
+                      <div className="bg-[#1E232C] border border-white/10 border-dashed rounded-3xl p-8 text-center text-xs text-neutral-400 uppercase font-medium">
                         Select a slot on the grid to inspect details
                       </div>
                     )}
@@ -3273,44 +4715,47 @@ function AdminApp() {
               </div>
             )}
 
+            {/* BLOCK SLOTS TAB */}
             {activeTab === 'block' && (
-              <div className="space-y-6">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-neutral-900 pb-5">
+              <div className="space-y-6 animate-fade-scale">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-white/10 pb-6">
                   <div>
-                    <h2 className="text-xl font-black uppercase text-white tracking-tight">Block Slots</h2>
-                    <p className="text-[10px] text-neutral-500 uppercase tracking-widest mt-1 font-bold">Bulk-manage slot maintenance blocks</p>
+                    <span className="text-[10px] font-bold text-red-400 uppercase tracking-widest block mb-1">
+                      Maintenance Lock
+                    </span>
+                    <h2 className="text-2xl font-extrabold uppercase text-white tracking-tight">Block / Unblock Slots</h2>
                   </div>
                   <input
                     type="date"
                     value={blockDate}
                     onChange={(e) => setBlockDate(e.target.value)}
-                    className="bg-neutral-950 border border-neutral-900 p-2 text-xs font-bold text-white focus:outline-none focus:border-[#22c55e]"
+                    className="bg-[#1E232C] border border-white/15 p-3 rounded-xl text-xs font-bold text-white focus:outline-none focus:border-[#FF7A29]"
                   />
                 </div>
 
-                <div className="border border-neutral-900 bg-neutral-950 p-5 space-y-4">
-                  <div className="flex justify-between items-center pb-3 border-b border-neutral-900">
-                    <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">
+                <div className="bg-[#1E232C] border border-white/15 rounded-3xl p-6 sm:p-8 space-y-6 cosmos-shadow-dark">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-4 border-b border-white/10 gap-4">
+                    <span className="text-xs font-bold text-neutral-300 uppercase tracking-wider">
                       {selectedBlockSlotIds.length} Slots Selected
                     </span>
-                    <div className="space-x-3">
+                    <div className="flex flex-wrap gap-3">
                       <button
                         onClick={() => setSelectedBlockSlotIds([])}
-                        className="text-xs text-neutral-500 hover:text-white cursor-pointer"
+                        className="text-xs text-neutral-400 hover:text-white cursor-pointer px-3 py-2"
                       >
                         Clear Selection
                       </button>
                       <button
                         disabled={selectedBlockSlotIds.length === 0}
                         onClick={() => handleBulkBlockAction(true)}
-                        className="px-4 py-2 border border-red-500 text-red-500 hover:bg-red-500/10 text-[9px] font-bold uppercase tracking-wider disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
+                        className="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold uppercase tracking-wider rounded-xl disabled:opacity-30 cursor-pointer shadow-md"
                       >
                         Block Selected
                       </button>
                       <button
                         disabled={selectedBlockSlotIds.length === 0}
                         onClick={() => handleBulkBlockAction(false)}
-                        className="px-4 py-2 bg-[#22c55e] text-black hover:bg-[#1db252] text-[9px] font-extrabold uppercase tracking-wider disabled:opacity-30 disabled:hover:bg-[#22c55e] cursor-pointer"
+                        className="px-5 py-2.5 bg-[#2FD9C4] hover:bg-[#4fe5d3] text-black text-xs font-extrabold uppercase tracking-wider rounded-xl disabled:opacity-30 cursor-pointer shadow-md"
                       >
                         Unblock Selected
                       </button>
@@ -3318,7 +4763,7 @@ function AdminApp() {
                   </div>
 
                   {blockSlotsList.length === 0 ? (
-                    <div className="p-8 text-center text-neutral-500 text-xs uppercase font-bold">
+                    <div className="p-10 text-center text-neutral-400 text-xs uppercase font-bold">
                       No slots generated for this date.
                     </div>
                   ) : (
@@ -3331,11 +4776,11 @@ function AdminApp() {
                         return (
                           <label
                             key={slot.id}
-                            className={`p-4 border text-xs font-bold uppercase cursor-pointer flex items-center gap-3 transition select-none ${
-                              isBooked || isHeld ? 'border-neutral-900 bg-neutral-950/20 text-neutral-700 cursor-not-allowed' :
-                              isChecked ? 'border-white bg-neutral-900 text-white' :
-                              slot.status === 'blocked' ? 'border-neutral-800 text-neutral-500 bg-neutral-950/20' :
-                              'border-neutral-900 text-neutral-400 hover:border-neutral-750'
+                            className={`p-4 border rounded-2xl text-xs font-bold uppercase cursor-pointer flex items-center gap-3 transition select-none ${
+                              isBooked || isHeld ? 'border-white/5 bg-[#14181F] text-neutral-500 cursor-not-allowed' :
+                              isChecked ? 'border-[#FF7A29] bg-[#FF7A29]/15 text-white' :
+                              slot.status === 'blocked' ? 'border-red-500/30 text-red-400 bg-red-500/10' :
+                              'border-white/10 bg-[#14181F] text-neutral-300 hover:border-white/30'
                             }`}
                           >
                             <input
@@ -3346,15 +4791,15 @@ function AdminApp() {
                                 if (e.target.checked) {
                                   setSelectedBlockSlotIds([...selectedBlockSlotIds, slot.id]);
                                 } else {
-                                  setSelectedBlockSlotIds(selectedBlockSlotIds.filter(id => id !== slot.id));
+                                  setSelectedBlockSlotIds(selectedBlockBlockSlotIds => selectedBlockBlockSlotIds.filter(id => id !== slot.id));
                                 }
                               }}
-                              className="w-4 h-4 accent-[#22c55e]"
+                              className="w-4 h-4 accent-[#FF7A29]"
                             />
                             <div className="flex-1">
-                              <span className="block font-black">{formatTime12h(slot.start_time)}</span>
-                              <span className="text-[8px] text-neutral-500 uppercase tracking-widest mt-1 block">
-                                Status: {slot.status} {isBooked ? '(Cannot edit)' : ''}
+                              <span className="block font-extrabold">{formatTime12h(slot.start_time)}</span>
+                              <span className="text-[10px] text-neutral-400 uppercase tracking-wider mt-0.5 block">
+                                Status: {slot.status} {isBooked ? '(Booked)' : ''}
                               </span>
                             </div>
                           </label>
@@ -3366,129 +4811,291 @@ function AdminApp() {
               </div>
             )}
 
+            {/* PENDING BALANCES TAB */}
             {activeTab === 'pending' && (
-              <div className="space-y-6">
-                <div className="border-b border-neutral-900 pb-5">
-                  <h2 className="text-xl font-black uppercase text-white tracking-tight">Pending Balances</h2>
-                  <p className="text-[10px] text-neutral-500 uppercase tracking-widest mt-1 font-bold">Collect balances on game dates</p>
+              <div className="space-y-6 animate-fade-scale">
+                <div className="border-b border-white/10 pb-6">
+                  <span className="text-[10px] font-bold text-[#FF7A29] uppercase tracking-widest block mb-1">
+                    Accounts Collection Desk
+                  </span>
+                  <h2 className="text-2xl font-extrabold uppercase text-white tracking-tight">Pending Balances</h2>
                 </div>
 
                 {bookings.length === 0 ? (
-                  <div className="border border-neutral-900 p-10 bg-neutral-950/20 text-center uppercase tracking-wide">
-                    <p className="text-xs font-bold text-neutral-400">All Balances Paid</p>
-                    <p className="text-[9px] text-neutral-600 mt-1">There are no pending balances recorded</p>
+                  <div className="bg-[#1E232C] border border-white/10 rounded-3xl p-12 text-center uppercase tracking-wide cosmos-shadow-dark">
+                    <CheckCircle2 className="w-12 h-12 text-[#2FD9C4] mx-auto mb-3" />
+                    <p className="text-sm font-bold text-white">All Balances Cleared</p>
+                    <p className="text-xs text-neutral-400 mt-1">There are no pending venue balance payments recorded</p>
                   </div>
                 ) : (
-                  <div className="border border-neutral-900 bg-neutral-950/20 overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-neutral-900 text-[9px] text-neutral-500 uppercase font-black tracking-widest bg-neutral-950/60">
-                          <th className="p-4">Play Date</th>
-                          <th className="p-4">Time Block</th>
-                          <th className="p-4">Customer Details</th>
-                          <th className="p-4 text-center">Remaining Balance</th>
-                          <th className="p-4 text-right">Quick Collection</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-neutral-900/60 font-medium text-neutral-300">
-                        {bookings.map(b => (
-                          <tr key={b.id} className="hover:bg-neutral-950/40 transition">
-                            <td className="p-4 text-white font-extrabold">
-                              {formatDateDisplayShort(b.date)}
-                            </td>
-                            <td className="p-4 font-black">
-                              {formatTime12h(b.start_time)} - {formatTime12h(b.end_time)}
-                            </td>
-                            <td className="p-4">
-                              <span className="text-white font-bold uppercase block">{b.customer_name}</span>
-                              <span className="text-neutral-500 text-[10px] mt-0.5 block">{b.customer_phone}</span>
-                            </td>
-                            <td className="p-4 text-center font-extrabold text-amber-500 text-sm">
-                              ₹{b.balance_amount}
-                            </td>
-                            <td className="p-4 text-right">
-                              <button
-                                disabled={actionLoadingId === b.id}
-                                onClick={() => requestBalancePaid(b.id)}
-                                className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-black font-extrabold text-[9px] uppercase tracking-wider rounded-none cursor-pointer"
-                              >
-                                {actionLoadingId === b.id ? 'Updating...' : 'Collect Cash'}
-                              </button>
-                            </td>
+                  <div className="bg-[#1E232C] border border-white/10 rounded-3xl overflow-hidden cosmos-shadow-dark">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-white/10 text-[10px] text-neutral-400 uppercase font-extrabold tracking-widest bg-[#14181F]">
+                            <th className="p-4">Play Date</th>
+                            <th className="p-4">Time Block</th>
+                            <th className="p-4">Customer Details</th>
+                            <th className="p-4 text-center">Remaining Balance</th>
+                            <th className="p-4 text-right">Quick Collection</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody className="divide-y divide-white/5 font-medium text-neutral-300">
+                          {bookings.map(b => (
+                            <tr key={b.id} className="hover:bg-white/5 transition">
+                              <td className="p-4 text-white font-extrabold">
+                                {formatDateDisplayShort(b.date)}
+                              </td>
+                              <td className="p-4 font-black">
+                                {formatTime12h(b.start_time)} - {formatTime12h(b.end_time)}
+                              </td>
+                              <td className="p-4">
+                                <span className="text-white font-bold uppercase block">{b.customer_name}</span>
+                                <span className="text-neutral-400 text-xs mt-0.5 block">{b.customer_phone}</span>
+                              </td>
+                              <td className="p-4 text-center font-extrabold text-[#FF7A29] text-base">
+                                ₹{b.balance_amount}
+                              </td>
+                              <td className="p-4 text-right">
+                                <button
+                                  disabled={actionLoadingId === b.id}
+                                  onClick={() => requestBalancePaid(b.id)}
+                                  className="px-4 py-2 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl transition cursor-pointer shadow-md"
+                                >
+                                  {actionLoadingId === b.id ? 'Updating...' : 'Collect Cash'}
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
               </div>
             )}
 
+            {/* BADMINTON & GYM PASSES TAB */}
+            {activeTab === 'passes' && (
+              <div className="space-y-6 animate-fade-scale">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-white/10 pb-6">
+                  <div>
+                    <span className="text-[10px] font-bold text-[#FF7A29] uppercase tracking-widest block mb-1">
+                      Multi-Sport Facility Desk
+                    </span>
+                    <h2 className="text-2xl font-extrabold uppercase text-white tracking-tight">
+                      Badminton &amp; Gym Passes ({servicePasses.length})
+                    </h2>
+                  </div>
+                  <button
+                    onClick={fetchServicePassesAdmin}
+                    className="px-4 py-2 bg-[#1E232C] hover:bg-[#2FD9C4] hover:text-black border border-white/15 text-neutral-300 font-bold text-xs uppercase tracking-wider rounded-xl transition cursor-pointer"
+                  >
+                    Refresh List ↻
+                  </button>
+                </div>
+
+                {servicePasses.length === 0 ? (
+                  <div className="bg-[#1E232C] border border-white/10 rounded-3xl p-12 text-center uppercase tracking-wide cosmos-shadow-dark">
+                    <ShieldCheck className="w-12 h-12 text-[#2FD9C4] mx-auto mb-3" />
+                    <p className="text-sm font-bold text-white">No Service Passes Issued</p>
+                    <p className="text-xs text-neutral-400 mt-1">Booked badminton court passes, gym memberships, and coaching passes will display here</p>
+                  </div>
+                ) : (
+                  <div className="bg-[#1E232C] border border-white/10 rounded-3xl overflow-hidden cosmos-shadow-dark">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-white/10 text-[10px] text-neutral-400 uppercase font-extrabold tracking-widest bg-[#14181F]">
+                            <th className="p-4">Pass ID</th>
+                            <th className="p-4">Category / Facility</th>
+                            <th className="p-4">Pass Title &amp; Plan</th>
+                            <th className="p-4">Customer Details</th>
+                            <th className="p-4">Valid Date</th>
+                            <th className="p-4 text-right">Amount Paid</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5 font-medium text-neutral-300">
+                          {servicePasses.map(p => (
+                            <tr key={p.id} className="hover:bg-white/5 transition">
+                              <td className="p-4 font-mono font-bold text-[#FF7A29]">
+                                {p.id}
+                              </td>
+                              <td className="p-4">
+                                <span className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full border ${
+                                  p.category === 'badminton' ? 'bg-[#FF7A29]/10 text-[#FF7A29] border-[#FF7A29]/30' :
+                                  p.category === 'gym' ? 'bg-[#2FD9C4]/10 text-[#2FD9C4] border-[#2FD9C4]/30' :
+                                  'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                                }`}>
+                                  {p.category === 'badminton' ? 'Badminton Arena' : p.category === 'gym' ? 'Fitness Gym' : 'Super Combo'}
+                                </span>
+                              </td>
+                              <td className="p-4">
+                                <span className="text-white font-bold block">{p.title}</span>
+                                {p.price_details && <span className="text-neutral-400 text-[10px] block mt-0.5">{p.price_details}</span>}
+                              </td>
+                              <td className="p-4">
+                                <span className="text-white font-bold uppercase block">{p.customer_name}</span>
+                                <span className="text-neutral-400 text-xs mt-0.5 block">{p.customer_phone}</span>
+                              </td>
+                              <td className="p-4 text-neutral-300 font-bold">
+                                {p.valid_date || p.date}
+                              </td>
+                              <td className="p-4 text-right font-extrabold text-[#2FD9C4] text-base">
+                                ₹{p.price}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* EVENT INQUIRIES TAB */}
+            {activeTab === 'inquiries' && (
+              <div className="space-y-6 animate-fade-scale">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-white/10 pb-6">
+                  <div>
+                    <span className="text-[10px] font-bold text-[#2FD9C4] uppercase tracking-widest block mb-1">
+                      Corporate &amp; Tournament Desk
+                    </span>
+                    <h2 className="text-2xl font-extrabold uppercase text-white tracking-tight">
+                      Event Reservation Inquiries ({eventInquiries.length})
+                    </h2>
+                  </div>
+                  <button
+                    onClick={fetchEventInquiriesAdmin}
+                    className="px-4 py-2 bg-[#1E232C] hover:bg-[#FF7A29] hover:text-black border border-white/15 text-neutral-300 font-bold text-xs uppercase tracking-wider rounded-xl transition cursor-pointer"
+                  >
+                    Refresh List ↻
+                  </button>
+                </div>
+
+                {eventInquiries.length === 0 ? (
+                  <div className="bg-[#1E232C] border border-white/10 rounded-3xl p-12 text-center uppercase tracking-wide cosmos-shadow-dark">
+                    <Trophy className="w-12 h-12 text-[#FF7A29] mx-auto mb-3" />
+                    <p className="text-sm font-bold text-white">No Event Inquiries Submitted</p>
+                    <p className="text-xs text-neutral-400 mt-1">Corporate tournament &amp; full venue inquiries submitted by customers will display here</p>
+                  </div>
+                ) : (
+                  <div className="bg-[#1E232C] border border-white/10 rounded-3xl overflow-hidden cosmos-shadow-dark">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-white/10 text-[10px] text-neutral-400 uppercase font-extrabold tracking-widest bg-[#14181F]">
+                            <th className="p-4">Ref ID</th>
+                            <th className="p-4">Company / Organization</th>
+                            <th className="p-4">Contact Person</th>
+                            <th className="p-4">Requested Date</th>
+                            <th className="p-4">Event Type</th>
+                            <th className="p-4 text-right">Inquiry Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5 font-medium text-neutral-300">
+                          {eventInquiries.map(e => (
+                            <tr key={e.id} className="hover:bg-white/5 transition">
+                              <td className="p-4 font-mono font-bold text-[#2FD9C4]">
+                                {e.id}
+                              </td>
+                              <td className="p-4 text-white font-extrabold uppercase">
+                                {e.company || 'Private Event'}
+                              </td>
+                              <td className="p-4">
+                                <span className="text-white font-bold uppercase block">{e.name}</span>
+                                <span className="text-neutral-400 text-xs mt-0.5 block">{e.phone}</span>
+                              </td>
+                              <td className="p-4 font-bold text-[#FF7A29]">
+                                {e.date || 'Flexible Date'}
+                              </td>
+                              <td className="p-4 text-neutral-300 font-semibold">
+                                {e.event_type}
+                              </td>
+                              <td className="p-4 text-right">
+                                <span className="text-[10px] font-extrabold uppercase bg-[#2FD9C4]/10 text-[#2FD9C4] border border-[#2FD9C4]/30 px-3 py-1 rounded-full inline-block">
+                                  Coordinator Assigned
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TURF SETTINGS TAB */}
             {activeTab === 'settings' && (
-              <div className="space-y-6">
-                <div className="border-b border-neutral-900 pb-5">
-                  <h2 className="text-xl font-black uppercase text-white tracking-tight">Turf Settings</h2>
-                  <p className="text-[10px] text-neutral-500 uppercase tracking-widest mt-1 font-bold">Configure operating limits and rates</p>
+              <div className="space-y-6 animate-fade-scale">
+                <div className="border-b border-white/10 pb-6">
+                  <span className="text-[10px] font-bold text-[#2FD9C4] uppercase tracking-widest block mb-1">
+                    System Parameters
+                  </span>
+                  <h2 className="text-2xl font-extrabold uppercase text-white tracking-tight">Turf Settings &amp; Rates</h2>
                 </div>
 
                 {settingsSuccess && (
-                  <div className="p-4 border border-[#22c55e]/30 bg-[#22c55e]/5 text-[#22c55e] text-xs font-bold uppercase tracking-wider animate-fade-in">
+                  <div className="p-4 border border-[#2FD9C4]/30 bg-[#2FD9C4]/10 text-[#2FD9C4] rounded-2xl text-xs font-bold uppercase tracking-wider">
                     {settingsSuccess}
                   </div>
                 )}
 
-                <form onSubmit={handleSettingsSave} className="border border-neutral-900 bg-neutral-950 p-6 space-y-6 max-w-2xl">
+                <form onSubmit={handleSettingsSave} className="bg-[#1E232C] border border-white/15 rounded-3xl p-6 sm:p-8 space-y-6 max-w-3xl cosmos-shadow-dark">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
-                      <label className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest block mb-2">Turf Name</label>
+                      <label className="text-[11px] font-bold text-neutral-300 uppercase tracking-wider block mb-2">Venue Name</label>
                       <input
                         type="text"
                         required
                         value={turfName}
                         onChange={(e) => setTurfName(e.target.value)}
-                        className="w-full bg-[#070707] border border-neutral-900 rounded-none p-3.5 text-xs text-white focus:outline-none focus:border-[#22c55e]"
+                        className="w-full bg-[#14181F] border border-white/15 rounded-xl p-3.5 text-xs text-white focus:outline-none focus:border-[#FF7A29]"
                       />
                     </div>
 
                     <div>
-                      <label className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest block mb-2">Sports Offered <span className="text-[8px] text-neutral-600 font-normal">(Comma Separated)</span></label>
+                      <label className="text-[11px] font-bold text-neutral-300 uppercase tracking-wider block mb-2">Sports Offered</label>
                       <input
                         type="text"
                         required
                         value={sports}
                         onChange={(e) => setSports(e.target.value)}
-                        className="w-full bg-[#070707] border border-neutral-900 rounded-none p-3.5 text-xs text-white focus:outline-none focus:border-[#22c55e]"
+                        className="w-full bg-[#14181F] border border-white/15 rounded-xl p-3.5 text-xs text-white focus:outline-none focus:border-[#FF7A29]"
                       />
                     </div>
 
                     <div>
-                      <label className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest block mb-2">Operating Hours Start</label>
+                      <label className="text-[11px] font-bold text-neutral-300 uppercase tracking-wider block mb-2">Operating Hours Start</label>
                       <input
                         type="time"
                         required
                         value={hoursStart}
                         onChange={(e) => setHoursStart(e.target.value)}
-                        className="w-full bg-[#070707] border border-neutral-900 rounded-none p-3.5 text-xs text-white focus:outline-none focus:border-[#22c55e]"
+                        className="w-full bg-[#14181F] border border-white/15 rounded-xl p-3.5 text-xs text-white focus:outline-none focus:border-[#FF7A29]"
                       />
                     </div>
 
                     <div>
-                      <label className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest block mb-2">Operating Hours End</label>
+                      <label className="text-[11px] font-bold text-neutral-300 uppercase tracking-wider block mb-2">Operating Hours End</label>
                       <input
                         type="time"
                         required
                         value={hoursEnd}
                         onChange={(e) => setHoursEnd(e.target.value)}
-                        className="w-full bg-[#070707] border border-neutral-900 rounded-none p-3.5 text-xs text-white focus:outline-none focus:border-[#22c55e]"
+                        className="w-full bg-[#14181F] border border-white/15 rounded-xl p-3.5 text-xs text-white focus:outline-none focus:border-[#FF7A29]"
                       />
                     </div>
 
                     <div>
-                      <label className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest block mb-2">Slot Duration (Minutes)</label>
+                      <label className="text-[11px] font-bold text-neutral-300 uppercase tracking-wider block mb-2">Slot Duration</label>
                       <select
                         value={duration}
                         onChange={(e) => setDuration(parseInt(e.target.value, 10))}
-                        className="w-full bg-[#070707] border border-neutral-900 rounded-none p-3.5 text-xs text-white focus:outline-none focus:border-[#22c55e]"
+                        className="w-full bg-[#14181F] border border-white/15 rounded-xl p-3.5 text-xs text-white focus:outline-none focus:border-[#FF7A29]"
                       >
                         <option value={30}>30 Minutes</option>
                         <option value={60}>60 Minutes (1 Hour)</option>
@@ -3498,31 +5105,31 @@ function AdminApp() {
                     </div>
 
                     <div>
-                      <label className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest block mb-2">Price Per Slot (6 AM - 7 PM) (₹)</label>
+                      <label className="text-[11px] font-bold text-neutral-300 uppercase tracking-wider block mb-2">Day Rate (6 AM - 7 PM) (₹)</label>
                       <input
                         type="number"
                         required
                         min={0}
                         value={priceDay}
                         onChange={(e) => setPriceDay(parseFloat(e.target.value))}
-                        className="w-full bg-[#070707] border border-neutral-900 rounded-none p-3.5 text-xs text-white focus:outline-none focus:border-[#22c55e]"
+                        className="w-full bg-[#14181F] border border-white/15 rounded-xl p-3.5 text-xs text-white focus:outline-none focus:border-[#FF7A29]"
                       />
                     </div>
 
                     <div>
-                      <label className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest block mb-2">Price Per Slot (7 PM - 6 AM) (₹)</label>
+                      <label className="text-[11px] font-bold text-neutral-300 uppercase tracking-wider block mb-2">Night Rate (7 PM - 6 AM) (₹)</label>
                       <input
                         type="number"
                         required
                         min={0}
                         value={priceNight}
                         onChange={(e) => setPriceNight(parseFloat(e.target.value))}
-                        className="w-full bg-[#070707] border border-neutral-900 rounded-none p-3.5 text-xs text-white focus:outline-none focus:border-[#22c55e]"
+                        className="w-full bg-[#14181F] border border-white/15 rounded-xl p-3.5 text-xs text-white focus:outline-none focus:border-[#FF7A29]"
                       />
                     </div>
 
                     <div>
-                      <label className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest block mb-2">Online Advance Percentage (%)</label>
+                      <label className="text-[11px] font-bold text-neutral-300 uppercase tracking-wider block mb-2">Advance Percentage (%)</label>
                       <input
                         type="number"
                         required
@@ -3530,18 +5137,16 @@ function AdminApp() {
                         max={100}
                         value={advancePct}
                         onChange={(e) => setAdvancePct(parseInt(e.target.value, 10))}
-                        className="w-full bg-[#070707] border border-neutral-900 rounded-none p-3.5 text-xs text-white focus:outline-none focus:border-[#22c55e]"
+                        className="w-full bg-[#14181F] border border-white/15 rounded-xl p-3.5 text-xs text-white focus:outline-none focus:border-[#FF7A29]"
                       />
                     </div>
-
-
                   </div>
 
-                  <div className="pt-4 border-t border-neutral-900 text-right">
+                  <div className="pt-6 border-t border-white/10 text-right">
                     <button
                       type="submit"
                       disabled={loading}
-                      className="px-6 py-3.5 bg-[#22c55e] text-black font-black uppercase text-xs tracking-wider rounded-none shadow-[2px_2px_0px_#000] hover:bg-[#1db252] transition cursor-pointer"
+                      className="px-8 py-4 bg-[#FF7A29] hover:bg-[#ff8a42] text-black font-extrabold text-xs uppercase tracking-wider rounded-xl shadow-lg transition cursor-pointer"
                     >
                       {loading ? 'Saving...' : 'Save Settings Override'}
                     </button>
@@ -3550,49 +5155,52 @@ function AdminApp() {
               </div>
             )}
 
+            {/* STATS ANALYTICS TAB */}
             {activeTab === 'stats' && (
-              <div className="space-y-6">
-                <div className="border-b border-neutral-900 pb-5">
-                  <h2 className="text-xl font-black uppercase text-white tracking-tight">Stats & Analytics</h2>
-                  <p className="text-[10px] text-neutral-500 uppercase tracking-widest mt-1 font-bold">Key performance indicators & revenue trend</p>
+              <div className="space-y-6 animate-fade-scale">
+                <div className="border-b border-white/10 pb-6">
+                  <span className="text-[10px] font-bold text-[#FF7A29] uppercase tracking-widest block mb-1">
+                    Revenue & Analytics
+                  </span>
+                  <h2 className="text-2xl font-extrabold uppercase text-white tracking-tight">Stats &amp; Performance</h2>
                 </div>
 
                 {stats ? (
                   <>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                      <div className="border border-neutral-900 bg-neutral-950 p-6">
-                        <span className="text-[9px] uppercase font-bold text-neutral-500 tracking-wider">Revenue This Month</span>
-                        <div className="flex items-baseline gap-3 mt-2">
-                          <span className="text-4xl font-black text-[#22c55e]">₹{stats.revenueThisMonth ?? 0}</span>
+                      <div className="bg-[#1E232C] border border-white/15 rounded-3xl p-6 cosmos-shadow-dark">
+                        <span className="text-xs font-bold text-neutral-400 uppercase tracking-wider">Revenue This Month</span>
+                        <div className="flex items-baseline gap-3 mt-3">
+                          <span className="text-4xl font-black text-[#FF7A29]">₹{stats.revenueThisMonth ?? 0}</span>
                           {stats.monthOverMonthChangePct !== undefined && (
-                            <span className={`text-xs font-extrabold px-2 py-0.5 border ${stats.monthOverMonthChangePct >= 0 ? 'bg-emerald-950/40 text-emerald-400 border-emerald-800' : 'bg-red-950/40 text-red-400 border-red-800'}`}>
-                              {stats.monthOverMonthChangePct >= 0 ? `+${stats.monthOverMonthChangePct}%` : `${stats.monthOverMonthChangePct}%`} vs last mo
+                            <span className={`text-xs font-extrabold px-2.5 py-0.5 rounded-full border ${stats.monthOverMonthChangePct >= 0 ? 'bg-[#2FD9C4]/10 text-[#2FD9C4] border-[#2FD9C4]/30' : 'bg-red-500/10 text-red-400 border-red-500/30'}`}>
+                              {stats.monthOverMonthChangePct >= 0 ? `+${stats.monthOverMonthChangePct}%` : `${stats.monthOverMonthChangePct}%`}
                             </span>
                           )}
                         </div>
-                        <span className="text-[8px] text-neutral-600 block mt-2 uppercase font-bold">
+                        <span className="text-[10px] text-neutral-500 block mt-2 uppercase font-semibold">
                           Last Month: ₹{stats.revenueLastMonth ?? 0}
                         </span>
                       </div>
 
-                      <div className="border border-neutral-900 bg-neutral-950 p-6">
-                        <span className="text-[9px] uppercase font-bold text-neutral-500 tracking-wider">Revenue This Week</span>
-                        <span className="block text-4xl font-black text-white mt-2">₹{stats.revenueThisWeek}</span>
-                        <span className="text-[8px] text-neutral-600 block mt-2 uppercase font-bold">(Advance + Cash collected)</span>
+                      <div className="bg-[#1E232C] border border-white/15 rounded-3xl p-6 cosmos-shadow-dark">
+                        <span className="text-xs font-bold text-neutral-400 uppercase tracking-wider">Revenue This Week</span>
+                        <span className="block text-4xl font-black text-white mt-3">₹{stats.revenueThisWeek}</span>
+                        <span className="text-[10px] text-neutral-500 block mt-2 uppercase font-semibold">(Advance + Counter cash)</span>
                       </div>
 
-                      <div className="border border-neutral-900 bg-neutral-950 p-6">
-                        <span className="text-[9px] uppercase font-bold text-neutral-500 tracking-wider">Bookings This Month</span>
-                        <span className="block text-4xl font-black text-white mt-2">{stats.bookingsThisMonth}</span>
-                        <span className="text-[8px] text-neutral-600 block mt-2 uppercase font-bold">Confirmed / Completed slots</span>
+                      <div className="bg-[#1E232C] border border-white/15 rounded-3xl p-6 cosmos-shadow-dark">
+                        <span className="text-xs font-bold text-neutral-400 uppercase tracking-wider">Bookings This Month</span>
+                        <span className="block text-4xl font-black text-[#2FD9C4] mt-3">{stats.bookingsThisMonth}</span>
+                        <span className="text-[10px] text-neutral-500 block mt-2 uppercase font-semibold">Confirmed &amp; Completed slots</span>
                       </div>
                     </div>
 
-                    {/* Recharts Area Chart - Interactive Desktop vs Mobile Breakdown */}
+                    {/* Recharts Area Chart */}
                     <InteractiveRevenueChart rawChartData={stats.chartData || []} />
                   </>
                 ) : (
-                  <div className="text-center p-8 text-neutral-500 text-xs">No stats data found.</div>
+                  <div className="text-center p-8 text-neutral-400 text-xs">No stats data found.</div>
                 )}
               </div>
             )}
@@ -3600,25 +5208,25 @@ function AdminApp() {
         )}
       </main>
 
-      {/* IN-WEBSITE CONFIRMATION MODAL */}
+      {/* CONFIRMATION MODAL */}
       {adminConfirmModal && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-neutral-950 border border-neutral-800 p-6 rounded-none shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
-            <h3 className="text-base font-black text-white uppercase tracking-wider mb-2 flex items-center gap-2">
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-[#1E232C] border border-white/15 p-6 rounded-3xl shadow-2xl relative animate-fade-scale text-white">
+            <h3 className="text-lg font-extrabold uppercase tracking-tight mb-2 flex items-center gap-2">
               <AlertTriangle className={`w-5 h-5 ${
-                adminConfirmModal.color === 'amber' ? 'text-amber-500' :
-                adminConfirmModal.color === 'green' ? 'text-[#22c55e]' : 'text-red-500'
+                adminConfirmModal.color === 'amber' ? 'text-[#FF7A29]' :
+                adminConfirmModal.color === 'green' ? 'text-[#2FD9C4]' : 'text-red-500'
               }`} />
               {adminConfirmModal.title}
             </h3>
-            <p className="text-xs text-neutral-300 font-medium mb-6 leading-relaxed">
+            <p className="text-xs text-neutral-300 font-normal mb-6 leading-relaxed">
               {adminConfirmModal.message}
             </p>
             <div className="flex gap-3 justify-end">
               <button
                 type="button"
                 onClick={() => setAdminConfirmModal(null)}
-                className="px-4 py-2 border border-neutral-800 text-neutral-400 hover:text-white font-bold text-xs uppercase tracking-wider rounded-none cursor-pointer transition"
+                className="px-4 py-2.5 border border-white/15 text-neutral-300 hover:text-white font-bold text-xs uppercase tracking-wider rounded-xl cursor-pointer transition"
               >
                 Cancel
               </button>
@@ -3629,9 +5237,9 @@ function AdminApp() {
                   setAdminConfirmModal(null);
                   if (action) action();
                 }}
-                className={`px-4 py-2 font-extrabold text-xs uppercase tracking-wider rounded-none cursor-pointer transition ${
-                  adminConfirmModal.color === 'amber' ? 'bg-amber-500 hover:bg-amber-600 text-black' :
-                  adminConfirmModal.color === 'green' ? 'bg-[#22c55e] hover:bg-[#1db252] text-black' :
+                className={`px-5 py-2.5 font-extrabold text-xs uppercase tracking-wider rounded-xl cursor-pointer transition shadow-md ${
+                  adminConfirmModal.color === 'amber' ? 'bg-[#FF7A29] hover:bg-[#ff8a42] text-black' :
+                  adminConfirmModal.color === 'green' ? 'bg-[#2FD9C4] hover:bg-[#4fe5d3] text-black' :
                   'bg-red-600 hover:bg-red-700 text-white'
                 }`}
               >
@@ -3654,7 +5262,6 @@ function InteractiveRevenueChart({ rawChartData = [] }) {
   const filteredData = React.useMemo(() => {
     if (!rawChartData || rawChartData.length === 0) return [];
     
-    // Default to last date in dataset or today
     const lastDateStr = rawChartData[rawChartData.length - 1]?.date || new Date().toISOString().split('T')[0];
     const referenceDate = new Date(lastDateStr);
 
@@ -3672,13 +5279,13 @@ function InteractiveRevenueChart({ rawChartData = [] }) {
   }, [rawChartData, timeRange]);
 
   return (
-    <div className="border border-neutral-900 bg-neutral-950 p-6 space-y-4">
+    <div className="bg-[#1E232C] border border-white/15 rounded-3xl p-6 sm:p-8 space-y-6 cosmos-shadow-dark">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-neutral-900 pb-5">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-white/10 pb-5">
         <div>
-          <h3 className="text-base font-black uppercase text-white tracking-wider">Money Earned vs Time</h3>
-          <p className="text-[10px] text-neutral-500 uppercase tracking-widest mt-0.5 font-bold">
-            Interactive daily revenue trend
+          <h3 className="text-lg font-extrabold uppercase text-white tracking-tight">Revenue vs Time Trend</h3>
+          <p className="text-xs text-neutral-400 font-medium mt-0.5">
+            Interactive daily earnings breakdown
           </p>
         </div>
 
@@ -3687,7 +5294,7 @@ function InteractiveRevenueChart({ rawChartData = [] }) {
           <select
             value={timeRange}
             onChange={(e) => setTimeRange(e.target.value)}
-            className="bg-[#070707] border border-neutral-800 text-white text-xs font-bold uppercase tracking-wider px-3 py-2 focus:outline-none focus:border-[#22c55e] cursor-pointer"
+            className="bg-[#14181F] border border-white/15 text-white text-xs font-bold uppercase tracking-wider px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-[#FF7A29] cursor-pointer"
           >
             <option value="90d">Last 3 months</option>
             <option value="30d">Last 30 days</option>
@@ -3699,17 +5306,17 @@ function InteractiveRevenueChart({ rawChartData = [] }) {
       {/* Recharts Area Chart */}
       <div className="pt-2">
         {filteredData.length > 0 ? (
-          <div className="h-[280px] w-full">
+          <div className="h-[300px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={filteredData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="fillRevenue" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#22c55e" stopOpacity={0.8} />
-                    <stop offset="95%" stopColor="#22c55e" stopOpacity={0.05} />
+                    <stop offset="5%" stopColor="#FF7A29" stopOpacity={0.8} />
+                    <stop offset="95%" stopColor="#FF7A29" stopOpacity={0.05} />
                   </linearGradient>
                 </defs>
 
-                <CartesianGrid vertical={false} stroke="#262626" strokeDasharray="3 3" />
+                <CartesianGrid vertical={false} stroke="#2A303C" strokeDasharray="3 3" />
 
                 <XAxis
                   dataKey="date"
@@ -3717,7 +5324,7 @@ function InteractiveRevenueChart({ rawChartData = [] }) {
                   axisLine={false}
                   tickMargin={8}
                   minTickGap={24}
-                  tick={{ fill: '#737373', fontSize: 10, fontWeight: 700 }}
+                  tick={{ fill: '#9CA3AF', fontSize: 10, fontWeight: 700 }}
                   tickFormatter={(value) => {
                     const d = new Date(value);
                     return d.toLocaleDateString("en-US", {
@@ -3728,7 +5335,7 @@ function InteractiveRevenueChart({ rawChartData = [] }) {
                 />
 
                 <Tooltip
-                  cursor={{ stroke: '#525252', strokeWidth: 1 }}
+                  cursor={{ stroke: '#FF7A29', strokeWidth: 1 }}
                   content={({ active, payload, label }) => {
                     if (active && payload && payload.length) {
                       const formattedDate = new Date(label).toLocaleDateString("en-US", {
@@ -3740,11 +5347,11 @@ function InteractiveRevenueChart({ rawChartData = [] }) {
                       const revAmt = payload[0]?.value || 0;
 
                       return (
-                        <div className="bg-neutral-900 border border-neutral-800 p-3 shadow-xl text-xs space-y-1.5 min-w-[150px]">
-                          <p className="font-extrabold text-white border-b border-neutral-800 pb-1">{formattedDate}</p>
-                          <div className="flex justify-between items-center text-[#22c55e] font-extrabold pt-1">
+                        <div className="bg-[#14181F] border border-white/15 p-4 rounded-2xl shadow-xl text-xs space-y-1.5 min-w-[160px]">
+                          <p className="font-extrabold text-white border-b border-white/10 pb-1.5">{formattedDate}</p>
+                          <div className="flex justify-between items-center text-[#FF7A29] font-extrabold pt-1">
                             <span>Revenue:</span>
-                            <span>₹{revAmt}</span>
+                            <span className="text-sm">₹{revAmt}</span>
                           </div>
                         </div>
                       );
@@ -3757,22 +5364,22 @@ function InteractiveRevenueChart({ rawChartData = [] }) {
                   dataKey="revenue"
                   type="monotone"
                   fill="url(#fillRevenue)"
-                  stroke="#22c55e"
-                  strokeWidth={2}
+                  stroke="#FF7A29"
+                  strokeWidth={3}
                 />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         ) : (
-          <div className="text-center py-12 text-neutral-600 text-xs font-bold uppercase tracking-wider">
+          <div className="text-center py-12 text-neutral-400 text-xs font-bold uppercase tracking-wider">
             No chart data recorded for the selected timeframe.
           </div>
         )}
 
         {/* Custom Legend */}
-        <div className="flex justify-center items-center gap-6 mt-4 pt-3 border-t border-neutral-900 text-xs font-extrabold uppercase tracking-wider">
-          <span className="flex items-center gap-2 text-[#22c55e]">
-            <span className="w-3 h-3 bg-[#22c55e] rounded-xs inline-block"></span> Revenue
+        <div className="flex justify-center items-center gap-6 mt-6 pt-4 border-t border-white/10 text-xs font-extrabold uppercase tracking-wider">
+          <span className="flex items-center gap-2 text-[#FF7A29]">
+            <span className="w-3 h-3 bg-[#FF7A29] rounded-full inline-block shadow-[0_0_8px_rgba(255,122,41,0.6)]"></span> Venue Revenue
           </span>
         </div>
       </div>

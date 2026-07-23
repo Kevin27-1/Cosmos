@@ -232,6 +232,31 @@ function initializeSqliteTables() {
       cancellation_window_hours INTEGER NOT NULL,
       sport_types_offered TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS service_passes (
+      id TEXT PRIMARY KEY,
+      type TEXT NOT NULL,
+      category TEXT NOT NULL,
+      title TEXT NOT NULL,
+      customer_name TEXT NOT NULL,
+      customer_phone TEXT NOT NULL,
+      valid_date TEXT NOT NULL,
+      price REAL NOT NULL,
+      price_details TEXT,
+      status TEXT DEFAULT 'confirmed',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS event_inquiries (
+      id TEXT PRIMARY KEY,
+      company TEXT,
+      name TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      date TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      status TEXT DEFAULT 'pending',
+      created_at TEXT NOT NULL
+    );
   `;
 
   sqliteDb.exec(ddl, (err) => {
@@ -312,6 +337,31 @@ async function initializePostgresTables() {
       advance_payment_percentage INTEGER NOT NULL,
       cancellation_window_hours INTEGER NOT NULL,
       sport_types_offered TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS service_passes (
+      id TEXT PRIMARY KEY,
+      type TEXT NOT NULL,
+      category TEXT NOT NULL,
+      title TEXT NOT NULL,
+      customer_name TEXT NOT NULL,
+      customer_phone TEXT NOT NULL,
+      valid_date TEXT NOT NULL,
+      price REAL NOT NULL,
+      price_details TEXT,
+      status TEXT DEFAULT 'confirmed',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS event_inquiries (
+      id TEXT PRIMARY KEY,
+      company TEXT,
+      name TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      date TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      status TEXT DEFAULT 'pending',
+      created_at TEXT NOT NULL
     );
   `;
 
@@ -815,6 +865,58 @@ export const query = async (text, params = []) => {
             date: data.slot?.date
           };
         });
+        return { rows };
+      }
+
+      // 13a. INSERT INTO service_passes
+      if (trimmedText.startsWith('INSERT INTO service_passes')) {
+        await firestoreDb.collection('service_passes').doc(params[0]).set({
+          type: params[1],
+          category: params[2],
+          title: params[3],
+          customer_name: params[4],
+          customer_phone: params[5],
+          valid_date: params[6],
+          price: params[7],
+          price_details: params[8],
+          status: params[9] || 'confirmed',
+          created_at: params[10]
+        });
+        return { rows: [] };
+      }
+
+      // 13b. SELECT FROM service_passes
+      if (trimmedText.includes('FROM service_passes')) {
+        let snap;
+        if (trimmedText.includes('customer_phone = $1')) {
+          snap = await firestoreDb.collection('service_passes').where('customer_phone', '==', params[0]).get();
+        } else {
+          snap = await firestoreDb.collection('service_passes').get();
+        }
+        let rows = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        rows.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+        return { rows };
+      }
+
+      // 13c. INSERT INTO event_inquiries
+      if (trimmedText.startsWith('INSERT INTO event_inquiries')) {
+        await firestoreDb.collection('event_inquiries').doc(params[0]).set({
+          company: params[1],
+          name: params[2],
+          phone: params[3],
+          date: params[4],
+          event_type: params[5],
+          status: params[6] || 'pending',
+          created_at: params[7]
+        });
+        return { rows: [] };
+      }
+
+      // 13d. SELECT FROM event_inquiries
+      if (trimmedText.includes('FROM event_inquiries')) {
+        const snap = await firestoreDb.collection('event_inquiries').get();
+        let rows = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        rows.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
         return { rows };
       }
 
