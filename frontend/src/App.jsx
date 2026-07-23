@@ -3085,6 +3085,17 @@ export default function App() {
                 </button>
               </div>
 
+              {/* Admin Dashboard Button */}
+              <div className="pt-2">
+                <button 
+                  onClick={() => window.location.href = '/admin'}
+                  className="w-full bg-[#1E232C] hover:bg-teal-600 text-white font-extrabold text-xs uppercase tracking-wider py-4 rounded-2xl flex items-center justify-center gap-2 transition cursor-pointer shadow-md border border-[#2FD9C4]/20"
+                >
+                  <Settings className="w-4 h-4 text-[#2FD9C4]" />
+                  Open Admin Dashboard
+                </button>
+              </div>
+
             </div>
           ) : null}
 
